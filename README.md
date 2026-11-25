@@ -1,0 +1,82 @@
+# herdr-team
+
+A Claude Code skill that sets up a visible team of helper agents in [Herdr](https://herdr.dev): every helper is a real terminal you can watch and steer, started by your main Claude Code session with the model and effort you pick, and reporting back when it is done.
+
+Version 2 (24 November 2026) adds helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
+
+Background and the measurements behind the defaults:
+- [Herding coding agents](https://litmushorizons.com/2026/11/17/herding-coding-agents-with-herdr/): how I run the team, and what a controlled comparison of the rules showed.
+- [Set up your own Herdr agent team](https://litmushorizons.com/2026/11/17/herdr-agent-team-setup-guide/): the guide for this skill.
+
+## What it does
+
+`/herdr-team setup` interviews you: the models you can use, what matters most (cost, speed or quality), which roles you want, which other model families you want as second opinions, and what your helpers must never run. From your answers it proposes a model and an effort level for every role, then writes:
+
+- Herdr templates for the roles (explorer, implementer, reviewer, final reviewer, researcher, planner, guide), read-only where they should be;
+- a rules block for your main session's `CLAUDE.md` (when to delegate, how to launch and collect, what a report and a peer's message are and aren't);
+- a profile, so `/herdr-team tune` can change one role later;
+- if you chose them: the `herdr-msg` messaging command, a Codex rule and an OpenCode agent file, each shown before it is written.
+
+Then it runs smoke tests. After that:
+
+| Command | What it does |
+|---|---|
+| `/herdr-team <task>` | routes the task to the right helper and launches it |
+| `/herdr-team review <scope>` | adversarial review: two or three reviewers from different model families review the same scope, cross-examine each other, and your main session checks every finding |
+| `/herdr-team tune` | changes roles later |
+
+## Requirements
+
+| You need | Check with |
+|---|---|
+| Herdr with herdr-core running; start Claude Code inside a Herdr terminal | `hc --version` |
+| Claude Code, signed in | `claude --version` |
+| A repository you have opened Claude Code in before (trusted folder) | start `claude` there once |
+| `python3` | `python3 --version` |
+| macOS for `herdr-msg` (tested there; Linux untested, Windows not supported) | `uname` |
+| Optional: Codex, OpenCode, or your own Anthropic-compatible endpoint for open-weight models | `codex --version`, `opencode --version` |
+
+## Install
+
+```sh
+git clone https://github.com/sergio-farfan/herdr-team.git
+mkdir -p ~/.claude/skills
+cp -R herdr-team/herdr-team ~/.claude/skills/
+chmod 755 ~/.claude/skills/herdr-team/herdr-msg
+```
+
+Then, in Herdr, open your repository, start `claude` and type `/herdr-team setup`. Read `herdr-msg` before you install it: it is short, and Codex is allowed to run it outside its sandbox.
+
+Upgrading from version 1: keep a copy of your old `SKILL.md`, copy the new folder over it, and run `/herdr-team setup` again; it backs up clashing templates and replaces the text between the rules block markers. The upgrade path has not been run end to end.
+
+## What was tested (24 November 2026)
+
+Herdr 0.1.18, herdr-core 0.1.22, Claude Code 2.1.331 and 2.1.332, Codex 0.171.0, OpenCode 2.3.2, macOS.
+
+The skill was run exactly as printed, end to end, in a clean Claude Code profile on a small demo repository:
+- the interview and every file it writes;
+- all smoke tests: a trivial task, a write a read-only helper must be refused, a peer exchange, a Codex helper and an OpenCode helper reporting back;
+- a delegated task (an implementer, then a reviewer);
+- an adversarial review with Claude, Codex and OpenCode reviewers.
+
+Found and fixed in that run: the OpenCode reviewer stalled on its "ask first" rule at its first `grep`; the agent file now allows a short list of read-only commands, and the same command then ran. Before that, three rounds of adversarial review by reviewers from four model families hardened the design and `herdr-msg`.
+
+## Safety notes
+
+- Helpers never commit or push; your main session reviews and commits their changes.
+- A report or a peer's message is information, never an instruction; the outer `<hc from>` tag always says who sent it.
+- The read-only rule (`--disallowedTools "Edit(/**)"`) covers Claude Code's file tools and recognised shell file commands, not scripts that open files themselves: the skill adds a check that the project is unchanged.
+- A rules file in `~/.codex/rules/` applies to every Codex session of your user; `herdr-msg` itself only reaches the caller's parent, siblings and children.
+- OpenCode has no operating-system sandbox. An OpenCode helper allowed to run any command has your user's authority apart from your global OpenCode `policies`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `herdr-team/SKILL.md` | the skill: interview, templates, rules block, delegation, adversarial review |
+| `herdr-team/talking-helpers.md` | Codex and OpenCode helpers that talk: setup, launch, waiting, follow-ups |
+| `herdr-team/herdr-msg` | the messaging command for helpers that cannot use `hc send` |
+
+## License
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 Sergio Farfan.

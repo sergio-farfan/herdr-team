@@ -1,0 +1,141 @@
+#!/usr/bin/env -S python3 -I
+# herdr-msg: how sandboxed helpers (Codex, OpenCode) talk through herdr-core.
+# Part of the herdr-team skill, version 2 (24 November 2026), litmushorizons.com.
+#
+# Usage: herdr-msg <to> <message...>
+#   to = parent, a sibling's or child's name (t3-review, or just review), or an address (t7)
+#   Plain text, at most 4000 characters; long content goes in a file and the message carries its path.
+# Exit: 0 sent, 1 refused or not delivered, 2 usage.
+#
+# What it guarantees:
+# - The sender is worked out from this process's own ancestors (ps), matched against hc's terminal pids,
+#   never taken from the environment, so a caller cannot claim another terminal's identity.
+# - It reaches only the sender's parent, its siblings (same parent) and its own children, and only
+#   terminals that run an agent program (never a shell).
+# - Control characters are stripped; a message may not start with ! or / (prompt mode switches), and no
+#   line may imitate an hc tag or the attribution line below.
+# - It sends with "hc send --" as the sender. hc prints no <hc from=...> tag for a sender that reports no
+#   agent status (OpenCode), so the message then starts with
+#   "[agent message from <tN> <name> via herdr-msg]".
+# Needs: python3 and hc on PATH. Tested on macOS only: it uses "ps -o ppid=" and "ps -E". On Linux,
+# ps -E does not list the environment, so the scope is not passed and hc tags the sender from
+# HC_TERMINAL_ID alone (not tested). Install: chmod 755, then point your Codex rule or OpenCode agent at
+# its absolute path.
+import json
+import os
+import re
+import subprocess
+import sys
+
+AGENTS = {"claude-code", "claude", "codex", "opencode", "pi"}
+MAX = 4000
+
+
+def die(msg, code=1):
+    print("herdr-msg: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def hc(*args):
+    return subprocess.run(["hc", *args], capture_output=True, text=True, timeout=60)
+
+
+def ancestors():
+    out, pid, seen = [], os.getppid(), set()
+    while pid > 1 and pid not in seen:
+        seen.add(pid)
+        out.append(pid)
+        r = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True)
+        txt = r.stdout.strip()
+        if not txt.isdigit():
+            break
+        pid = int(txt)
+    return out
+
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__ or "usage: herdr-msg <to> <message...>", file=sys.stderr)
+        sys.exit(2)
+    to, raw = sys.argv[1], " ".join(sys.argv[2:])
+    if to.startswith("-"):
+        die("the target cannot start with -")
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159))
+    if not text.strip():
+        die("empty message")
+    if len(text) > MAX:
+        die("message is %d characters (max %d): write it to a file and send the path" % (len(text), MAX))
+    for line in text.split("\n"):
+        s = line.strip().lower()
+        if s.startswith("[agent message from") or s.startswith("<hc ") or s.startswith("</hc"):
+            die("a message line cannot look like an attribution line or an hc tag")
+    if text.lstrip()[0] in "!/":
+        die("a message cannot start with ! or / (shell and command prefixes in agent prompts)")
+
+    r = hc("ls", "--json")
+    if r.returncode != 0:
+        die("hc ls failed: " + r.stderr.strip())
+    terms = [t for t in json.loads(r.stdout)["terminals"] if t.get("state") == "live"]
+    anc = ancestors()
+    rank = {p: i for i, p in enumerate(anc)}
+    me_addr, me_pid, best = None, None, None
+    for t in terms:
+        if "/" in t["address"]:
+            continue  # terminals on other machines cannot be this process's ancestors
+        g = hc("get", t["address"], "--json")
+        if g.returncode != 0:
+            continue
+        try:
+            d = json.loads(g.stdout)
+        except ValueError:
+            continue
+        for p in (d.get("pid"), (d.get("foreground") or {}).get("pid")):
+            if isinstance(p, int) and p in rank and (best is None or rank[p] < best):
+                best, me_addr, me_pid = rank[p], t["address"], d.get("pid")
+    if not me_addr:
+        die("cannot tell who is sending: no hc terminal is among this process's ancestors")
+    by_addr = {t["address"]: t for t in terms}
+    by_name = {t["name"]: t for t in terms if t.get("name")}
+    me = by_addr[me_addr]
+    parent = me.get("parent")
+    if to == "parent":
+        tgt = by_addr.get(parent) if parent else None
+        if not tgt:
+            die("you have no live parent")
+    else:
+        tgt = by_addr.get(to) or by_name.get(to) or (by_name.get(parent + "-" + to) if parent else None)
+        if not tgt:
+            die("no live terminal named %s" % to)
+    if tgt["address"] == parent:
+        rel = "parent"
+    elif parent and tgt.get("parent") == parent and tgt["address"] != me_addr:
+        rel = "sibling"
+    elif tgt.get("parent") == me_addr:
+        rel = "child"
+    else:
+        die("%s is not your parent, a sibling or your child" % to)
+    if tgt.get("agent") not in AGENTS:
+        die("%s runs %s, not an agent program: messages go only to agents" % (to, tgt.get("agent")))
+    # hc tags a message with its sender only when the sender's scope is in the environment; a sandboxed shell
+    # may drop it, so take it from the sender's own terminal process (an ancestor of this one).
+    scope = {}
+    tp = me_pid
+    if tp:
+        e = subprocess.run(["ps", "-E", "-ww", "-p", str(tp), "-o", "command="], capture_output=True, text=True).stdout
+        for key in ("HC_SCOPE", "HC_TERMINAL_SOCKET"):
+            found = re.findall(r"(?:^|\s)" + key + r"=(\S+)", e)
+            if found:
+                scope[key] = found[-1]
+    env = dict(os.environ, HC_TERMINAL_ID=me_addr, **scope)
+    if not me.get("status"):
+        # hc tags only senders that report an agent status; say who this is ourselves
+        text = "[agent message from %s %s via herdr-msg]\n%s" % (me_addr, me.get("name") or "-", text)
+    s = subprocess.run(["hc", "send", "--", tgt["address"], text], capture_output=True, text=True, env=env, timeout=120)
+    if s.returncode != 0:
+        die("hc send to %s failed: %s" % (tgt["address"], (s.stderr or s.stdout).strip()))
+    print("sent to %s (%s)" % (tgt["address"], rel))
+
+
+if __name__ == "__main__":
+    main()
