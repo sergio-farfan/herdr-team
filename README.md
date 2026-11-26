@@ -17,6 +17,8 @@ Background and the measurements behind the defaults:
 - a profile, so `/herdr-team tune` can change one role later;
 - if you chose them: the `herdr-msg` messaging command, a Codex rule and an OpenCode agent file, each shown before it is written.
 
+**The models and effort levels it proposes are a starting point, not a recommendation.** Tune them so the tokens go where they pay off; effort is part of the cost, and the same model at xhigh uses many more tokens than at medium. One way to tier them: routine helpers on Sonnet at medium, harder implementation on Opus at medium, reviewers on Opus at xhigh, and expert reviewers on Fable at high. On plan-sized work a cheaper reviewer was as good as a stronger one in my own comparison ([What I measured](https://litmushorizons.com/2026/11/17/herding-coding-agents-with-herdr/#what-i-measured)), so check what a stronger tier buys you before you pay for it. `/herdr-team tune` changes a role later.
+
 Then it runs smoke tests. After that:
 
 | Command | What it does |
