@@ -5,12 +5,14 @@ argument-hint: "[setup | tune | review <scope> | <task to delegate>]"
 disable-model-invocation: true
 ---
 
-# herdr-team, version 2 (24 November 2026)
+# herdr-team, version 2.1 (2 December 2026)
 
 Version 2 adds helpers that message each other, Codex and OpenCode helpers that
 report back and take follow-ups, adversarial reviews, and the model and effort
-picked per task. Files: this SKILL.md, `talking-helpers.md` and `herdr-msg`
-in the same folder.
+picked per task. Version 2.1 adds code review rules: severity and origin per
+finding, at most three rounds, an answer to every finding. Files: this
+SKILL.md, `talking-helpers.md`, `review-rules.md` and `herdr-msg` in the same
+folder.
 
 Arguments: $ARGUMENTS
 
@@ -218,12 +220,16 @@ Run the checks the task names, or else the narrowest check that proves the
 change works. Report: done or stuck, the changed files, each check with its
 result, open questions.
 
-reviewer and reviewer-final: Review only the scope the task names (files, a
-diff range, a plan task) against the task text it quotes. Verify each finding
+reviewer and reviewer-final: First read the review rules
+(~/.claude/skills/herdr-team/review-rules.md, or the copy the task names) and
+the repository root's REVIEW.md when there is one. Review only the scope the
+task names (files, a diff range, a plan task) against the task text it quotes.
+A task naming a round and a diff range is a re-review. Verify each finding
 before you write it down: read the code, run a read-only check, or quote the
-doc. Drop what you cannot support. Write findings to the file the task names:
-severity (blocker, major, minor), file:line, evidence, suggested fix. End the
-file with a verdict: approve, approve with fixes, or reject. Report the
+doc. Drop what you cannot support. Write findings to the file the task names,
+in the rules' layout: a Counts line, then per finding severity (blocker,
+major, minor, nit), origin (new or pre-existing), file:line, evidence, fix;
+then the verdict: approve, approve with nits, or changes needed. Report the
 verdict, the counts per severity and the path.
 
 researcher: Answer the question from official sources: vendor documentation,
@@ -267,6 +273,7 @@ Stay open after answering: the parent may send follow-up questions.
 - A `blocked` helper waits on a prompt: `hc read` it and ask the operator. Never `hc send --force`.
 - Give reviewers the scope and the task text, never your conclusion. Record `git status --porcelain` and `git diff | shasum` before a read-only helper starts; confirm both are unchanged after.
 - Reviews: {after every implementer task | only when the operator asks}. The final reviewer reads the whole branch before merge.
+- Review rules: `~/.claude/skills/herdr-team/review-rules.md`, named in every review task. Answer every finding in a disposition table; a fixed or closed blocker or major gets a re-review by the same reviewer, diff only, at most three rounds.
 - Helpers never commit or push. This session reviews and commits their changes.
 - A helper may always report to its parent terminal with `hc send`.
 - When the work is accepted: `hc kill <t>; hc rm <t>`, only for helpers this session started.
@@ -356,7 +363,11 @@ hc run --bg --json --name "$HC_TERMINAL_ID-<short-name>" --cwd "<repo root>" \
    `hc wait <t> --timeout 100`. OpenCode helpers report no status at all: see
    C3 for how to wait on them.
 6. Read the results file, check the claims you will act on, then act. Diff
-   gate read-only helpers. Run reviews per the profile.
+   gate read-only helpers. Run reviews per the profile, under
+   `review-rules.md`: name it in the task, answer every finding in its
+   disposition table, and send a fixed or closed blocker or major back to the
+   same reviewer as round 2 (the diff since round 1, a new findings file, the
+   table as claims to check); three rounds at most, then the user decides.
 7. Clean up helpers you started once their work is accepted.
 
 ## Part C: a second model family (optional)
@@ -444,7 +455,8 @@ settles what is true.
 1. Write `<RUNS>/adv-<topic>/BRIEF.md`: the exact scope (files, a diff range,
    a plan), a numbered checklist, what is out of scope, a time box (10-15
    minutes; open-weight models get the narrowest checklist), the findings
-   format (severity, file:line, evidence, fix, verdict), and a Talking
+   format from `review-rules.md` (copy the file into this folder, since Codex
+   and OpenCode may not read your skills folder, and name the copy), and a Talking
    section: after a first pass, send each peer your top findings and your
    findings file path, confirm or refute each of theirs once with evidence,
    answer challenges once, record agreed and disputed points. Never put your
@@ -457,10 +469,10 @@ settles what is true.
 4. Read every findings file. Verify each finding against the code yourself:
    a measurement beats an argument. Fix what holds; for a disputed severity
    with the same fix, apply the fix and say so.
-5. Tell the operator what you accepted and rejected and why, then clean up
-   the helpers.
+5. Tell the operator what you accepted and rejected and why, as the
+   disposition table from `review-rules.md`, then clean up the helpers.
 
-In the runs behind this skill (24 November 2026), three reviewers from three
-reviewers from two families each found the same two real defects within
+In the runs behind this skill (24 November 2026), two reviewers from two
+families each found the same two real defects within
 about a quarter of an hour, a third found one of them, and a fourth found
 neither: never rely on a single second family.

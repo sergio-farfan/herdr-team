@@ -2,7 +2,7 @@
 
 A Claude Code skill that sets up a visible team of helper agents in [Herdr](https://herdr.dev): every helper is a real terminal you can watch and steer, started by your main Claude Code session with the model and effort you pick, and reporting back when it is done.
 
-Version 2 (24 November 2026) adds helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
+Version 2.1 (2 December 2026) adds code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
 
 Background and the measurements behind the defaults:
 - [Herding coding agents](https://litmushorizons.com/2026/11/17/herding-coding-agents-with-herdr/): how I run the team, and what a controlled comparison of the rules showed.
@@ -76,6 +76,7 @@ Found and fixed in that run: the OpenCode reviewer stalled on its "ask first" ru
 | File | What it is |
 |---|---|
 | `herdr-team/SKILL.md` | the skill: interview, templates, rules block, delegation, adversarial review |
+| `herdr-team/review-rules.md` | the code review rules every reviewer reads first: severity, origin, rounds, dispositions |
 | `herdr-team/talking-helpers.md` | Codex and OpenCode helpers that talk: setup, launch, waiting, follow-ups |
 | `herdr-team/herdr-msg` | the messaging command for helpers that cannot use `hc send` |
 
