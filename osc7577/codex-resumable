@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""codex-resumable: start Codex so that herdr-core can bring the session back (OSC 7577), without hooks.
+
+Sergio Farfan, 3 December 2026. For Codex installs where lifecycle hooks are off (for example by an
+organisation policy), this wrapper forks a small watcher and then becomes Codex (same pid). The watcher finds the session
+file Codex holds open (~/.codex/sessions/.../rollout-*.jsonl, via lsof), reads its id, and reports
+`codex resume <id>` plus the session-shaping flags; it reports again if the session changes (/new)
+and exits with Codex. Non-interactive subcommands (exec, review, ...) are passed straight through.
+If Codex hooks become available (another account, or a managed hook), the hook in hooks.json reports
+the same command; both are harmless together.
+"""
+import json, os, re, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import osc7577 as o
+
+KEEP = {"-m": 1, "--model": 1, "-s": 1, "--sandbox": 1, "-a": 1, "--ask-for-approval": 1,
+        "-c": 1, "--config": 1, "-p": 1, "--profile": 1, "--enable": 1, "--disable": 1,
+        "-C": 1, "--cd": 1, "--add-dir": 1, "--no-daemon": 0, "--search": 0, "--no-alt-screen": 0,
+        "--oss": 0, "--local-provider": 1, "--dangerously-bypass-approvals-and-sandbox": 0}
+DROP = {"--last": 0, "--all": 0, "-i": "many", "--image": "many"}
+INTERACTIVE = {None, "resume"}
+SELF = os.path.realpath(__file__)
+
+def session_of(pid):
+    out = subprocess.run(["lsof", "-p", str(pid), "-Fn"], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        if line.startswith("n") and re.search(r"/sessions/.+/rollout-.+\.jsonl$", line):
+            try:
+                with open(line[1:]) as f:
+                    meta = json.loads(f.readline())
+                if meta.get("type") == "session_meta":
+                    return meta["payload"].get("id")
+            except Exception:
+                pass
+    return None
+
+def watch(pid, flags, cwd):
+    last, deadline = None, time.time() + 6 * 3600
+    while time.time() < deadline:
+        time.sleep(2)
+        if not o.ps("pid", pid):
+            return
+        sid = session_of(pid)
+        # report this wrapper, so the resumed Codex is watched and reported again
+        if sid and sid != last and o.send(pid, [SELF, "resume", sid] + flags, cwd):
+            last = sid
+
+def main(argv):
+    args = list(argv)
+    sub = args[0] if args and not args[0].startswith("-") else None
+    if sub not in INTERACTIVE or not o.active():
+        os.execvp("codex", ["codex"] + args)
+    rest = args[1:] if sub == "resume" else args
+    if sub == "resume" and rest and not rest[0].startswith("-"):
+        rest = rest[1:]                      # the old id or name; the watcher reads the real id
+    flags = o.filter_flags(rest, KEEP, DROP)
+    if flags is not None:
+        pid, cwd = os.getpid(), os.getcwd()
+        if os.fork() == 0:                   # watcher: reports for Codex, then exits with it
+            try:
+                os.closerange(3, 256)
+                watch(pid, flags, cwd)
+            finally:
+                os._exit(0)
+    os.environ.pop("OSC7577_TOKEN", None)    # the watcher reports for Codex
+    os.execvp("codex", ["codex"] + args)
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

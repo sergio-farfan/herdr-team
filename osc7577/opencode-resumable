@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""opencode-resumable: start OpenCode so that herdr-core can bring the session back (OSC 7577).
+
+Sergio Farfan, 3 December 2026. No OpenCode plugin needed (useful where plugins are not allowed): this wrapper picks
+the session id itself (OpenCode's --session creates a session with that id), reports
+`opencode [mini] --session <id>` plus the model and agent, then becomes OpenCode (same pid).
+Use it in place of `opencode` for interactive sessions; one-shot `opencode run` is passed through.
+"""
+import os, secrets, sys, string, time
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import osc7577 as o
+
+KEEP = {"--model": 1, "-m": 1, "--agent": 1, "--standalone": 0, "--server": 1, "--log-level": 1}
+DROP = {"--prompt": 1, "--fork": 0, "--replay": 0, "--no-replay": 0, "--replay-limit": 1, "--print-logs": 0}
+
+def new_id():
+    # same shape as OpenCode's own ids: ses_ + 12 hex (time) + 14 base62
+    alnum = string.ascii_letters + string.digits
+    return "ses_%012x" % (int(time.time() * 1000) * 4096 % (1 << 48)) + "".join(secrets.choice(alnum) for _ in range(14))
+
+def main(argv):
+    exe = "opencode"
+    args = list(argv)
+    sub = args[0] if args and not args[0].startswith("-") else None
+    if sub not in (None, "mini"):
+        os.execvp(exe, [exe] + args)  # run, session, models, ...: not resumable here
+    rest = args[1:] if sub else args
+    sid = None
+    for i, a in enumerate(rest):
+        if a in ("--session", "-s") and i + 1 < len(rest):
+            sid = rest[i + 1]
+        elif a.startswith("--session="):
+            sid = a.split("=", 1)[1]
+        elif a in ("--continue", "-c"):
+            os.execvp(exe, [exe] + args)  # we cannot know which session --continue picks
+    if not sid:
+        sid = new_id()
+        rest = ["--session", sid] + rest
+    if o.active():
+        flags = o.filter_flags([x for x in rest], KEEP, {**DROP, "--session": 1, "-s": 1})
+        if flags is not None:
+            # report this wrapper, so the resumed OpenCode reports again
+            cmd = [os.path.realpath(__file__)] + ([sub] if sub else []) + ["--session", sid] + flags
+            o.send(os.getpid(), cmd, os.getcwd())
+    os.environ.pop("OSC7577_TOKEN", None)  # the wrapper reports for OpenCode
+    os.execvp(exe, [exe] + ([sub] if sub else []) + rest)
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

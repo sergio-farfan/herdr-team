@@ -1,5 +1,9 @@
 # Changelog
 
+## osc7577 (3 December 2026)
+
+- New `osc7577/`: OSC 7577 resume hooks and wrappers for Claude Code, Codex, OpenCode, Grok/Cursor, Kimi Code and Antigravity CLI, a shared reporter and a relauncher. Tested with a full herdr-core stop and start: seven agents came back in their own session.
+
 ## 2.1.0 (2 December 2026)
 
 - New `review-rules.md`, adapted from "How the Claude Code team does code review" (claude.dev blog): severity (blocker, major, minor, nit) and origin (new or pre-existing) on every finding; one finding per bug class; at most five nits; a findings file that opens with a Counts line; re-reviews cover the diff since the last round; at most three rounds, then the user decides; every finding answered in a disposition table, and a blocker or major closed without a fix needs the reviewer's agreement or the user's OK.

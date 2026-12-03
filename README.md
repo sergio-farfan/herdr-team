@@ -71,6 +71,10 @@ Found and fixed in that run: the OpenCode reviewer stalled on its "ask first" ru
 - A rules file in `~/.codex/rules/` applies to every Codex session of your user; `herdr-msg` itself only reaches the caller's parent, siblings and children.
 - OpenCode has no operating-system sandbox. An OpenCode helper allowed to run any command has your user's authority apart from your global OpenCode `policies`.
 
+## OSC 7577 resume (December 2026)
+
+`osc7577/` holds small hooks and wrappers that let coding agents come back in their own session after a Herdr core stop or reboot, through the OSC 7577 Program Resume Protocol. See `osc7577/README.md`.
+
 ## Files
 
 | File | What it is |
