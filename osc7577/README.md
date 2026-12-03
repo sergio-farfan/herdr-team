@@ -2,7 +2,7 @@
 
 Small files that let coding agents come back in their own session after a Herdr core stop, a crash or a reboot. Herdr (herdr-core 0.1.23 and later) resumes a kept terminal by running the command its program reported over OSC 7577, the open [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume). These files report that command for agents that do not do it themselves yet.
 
-Write-up and test results: [Herdr and OSC 7577, tested](https://litmushorizons.com/) (litmushorizons.com).
+Write-up and test results: [Herdr and OSC 7577, tested](https://litmushorizons.com/2026/12/03/herdr-and-osc-7577-tested-seven-coding-agents-came-back-after-a-restart-and-here-is-how/) (litmushorizons.com).
 
 | Agent | File | How it is hooked up |
 |---|---|---|
