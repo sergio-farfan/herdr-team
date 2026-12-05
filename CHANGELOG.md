@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0 (5 December 2026)
+
+- Closing finished helpers is part of accepting their work. Herdr never closes a finished helper by itself (by design: the parent may send another round), and parent sessions forgot to close them, leaving finished helpers open for hours.
+- Hold label for a helper kept on purpose: `hc label <t> herdr.hold="<reason>"`.
+- New `herdr-children`: lists the caller's helpers that are done and not held, how long each has been done (herdr-core's `status_ms`) and the close commands. Reads only.
+- New `herdr-children-hook.py`, optional (setup step A5.6): a Claude Code hook for UserPromptSubmit and Stop that reminds the parent. It adds the list with each prompt and, once per helper, at the end of a turn; it never closes anything and cannot loop.
+- Rules block, Part B step 7, the smoke test and Part D updated. A helper that starts helpers of its own closes them before it reports.
+- Tested 5 December 2026 with herdr-core 0.1.23 and Claude Code 2.1.336: a helper that started its own helper got the reminder at the end of its turn and with its next prompt.
+
 ## osc7577 (3 December 2026)
 
 - New `osc7577/`: OSC 7577 resume hooks and wrappers for Claude Code, Codex, OpenCode, Grok/Cursor, Kimi Code and Antigravity CLI, a shared reporter and a relauncher. Tested with a full herdr-core stop and start: seven agents came back in their own session.

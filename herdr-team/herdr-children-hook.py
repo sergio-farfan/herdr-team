@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# herdr-children-hook.py (herdr-team 2.2, 5 December 2026). MIT licence, see LICENSE.
+# Claude Code hook for UserPromptSubmit and Stop: reminds a Herdr parent to close
+# helpers that are done and not held. Reads only; never kills.
+# UserPromptSubmit: the list is added as context with the prompt (no extra turn; a
+#   helper's report arriving while the parent is idle is a prompt too).
+# Stop: hookSpecificOutput.additionalContext lets the conversation continue for one more
+#   turn, so it is given at most once per helper (address@status_ms), never when
+#   stop_hook_active. Docs: https://code.claude.com/docs/en/hooks (checked 5 December 2026).
+# Any failure exits 0 silently. Does nothing outside Herdr or with no helper to close.
+import json, os, re, subprocess, sys, tempfile, time
+
+
+def main():
+    if not os.environ.get("HC_TERMINAL_ID"):
+        return
+    ev = json.load(sys.stdin)
+    name = ev.get("hook_event_name")
+    if name == "Stop" and ev.get("stop_hook_active"):
+        return
+    r = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "herdr-children"), "--json"],
+                       capture_output=True, text=True, timeout=25)
+    data = json.loads(r.stdout)
+    text = data.get("reminder") or ""
+    if not text:
+        return
+    if name == "UserPromptSubmit":
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
+        return
+    if name != "Stop":
+        return
+    kids = {k["address"]: k for k in data.get("children", [])}
+    keys = {"%s@%s" % (a, kids.get(a, {}).get("status_ms")) for a in data.get("closable", [])}
+    state_dir = os.path.expanduser("~/.local/state/herdr-team")
+    os.makedirs(state_dir, exist_ok=True)
+    for old in os.listdir(state_dir):  # prune after 7 days
+        p = os.path.join(state_dir, old)
+        if time.time() - os.path.getmtime(p) > 7 * 86400:
+            os.remove(p)
+    sid = ev.get("session_id") or ("terminal-" + os.environ["HC_TERMINAL_ID"])
+    f = os.path.join(state_dir, "stop-reminded-%s.json" % re.sub(r"[^A-Za-z0-9_-]", "_", sid))
+    try:
+        seen = set(json.load(open(f)))
+    except (OSError, ValueError):
+        seen = set()
+    if keys <= seen:
+        return
+    fd, tmp = tempfile.mkstemp(dir=state_dir)
+    with os.fdopen(fd, "w") as out:
+        json.dump(sorted(seen | keys), out)
+    os.replace(tmp, f)
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": text}}))
+
+
+try:
+    main()
+except Exception:
+    pass
+sys.exit(0)

@@ -5,14 +5,17 @@ argument-hint: "[setup | tune | review <scope> | <task to delegate>]"
 disable-model-invocation: true
 ---
 
-# herdr-team, version 2.1 (2 December 2026)
+# herdr-team, version 2.2 (5 December 2026)
 
 Version 2 adds helpers that message each other, Codex and OpenCode helpers that
 report back and take follow-ups, adversarial reviews, and the model and effort
 picked per task. Version 2.1 adds code review rules: severity and origin per
-finding, at most three rounds, an answer to every finding. Files: this
-SKILL.md, `talking-helpers.md`, `review-rules.md` and `herdr-msg` in the same
-folder.
+finding, at most three rounds, an answer to every finding. Version 2.2 makes
+closing finished helpers part of accepting their work: a hold label for helpers
+kept on purpose, `herdr-children` to list the ones still open, and an optional
+Claude Code hook that reminds you. Files: this SKILL.md, `talking-helpers.md`,
+`review-rules.md`, `herdr-msg`, `herdr-children` and `herdr-children-hook.py`
+in the same folder.
 
 Arguments: $ARGUMENTS
 
@@ -276,7 +279,7 @@ Stay open after answering: the parent may send follow-up questions.
 - Review rules: `~/.claude/skills/herdr-team/review-rules.md`, named in every review task. Answer every finding in a disposition table; a fixed or closed blocker or major gets a re-review by the same reviewer, diff only, at most three rounds.
 - Helpers never commit or push. This session reviews and commits their changes.
 - A helper may always report to its parent terminal with `hc send`.
-- When the work is accepted: `hc kill <t>; hc rm <t>`, only for helpers this session started.
+- Herdr never closes a finished helper by itself. Close each one in the same step as accepting its work: `hc kill <t>; hc rm <t>`, only for helpers this session started. A helper kept on purpose (it owes another review round) is held instead: `hc label <t> herdr.hold="<reason>"`; release it with `hc label <t> herdr.hold=` and close it when the round is done. `~/.claude/skills/herdr-team/herdr-children` lists your helpers that are done and not held. A helper that started helpers of its own closes them before it reports.
 <!-- herdr-team:end -->
 ```
 
@@ -286,6 +289,18 @@ Stay open after answering: the parent may send follow-up questions.
 5. If Codex or OpenCode helpers were chosen (A3 question 8): read
    `talking-helpers.md` and do its setup now (install `herdr-msg`, the Codex
    rule, the OpenCode agent file), showing each file before writing it.
+6. Close reminders (ask first; recommended). Explain: Herdr keeps a finished
+   helper open so you can send it another round, and parents forget to close
+   them; this hook adds the list of done, unheld helpers to each prompt (a
+   helper's report arriving while you are idle counts) and, once per helper,
+   at the end of a turn. It reads only and never closes anything. On a yes:
+   copy `~/.claude/settings.json` to `settings.json.bak-<YYYYMMDD-HHMM>`, then
+   add, without changing anything already there, this entry under both
+   `hooks.UserPromptSubmit` and `hooks.Stop` (create the lists if missing):
+   `{"hooks": [{"type": "command", "command": "<absolute path to
+   ~/.claude/skills/herdr-team/herdr-children-hook.py>", "timeout": 30}]}`.
+   Show the diff. Hooks load when a Claude Code session starts, so sessions
+   already running need a restart.
 
 ### A6. Smoke test
 
@@ -293,7 +308,8 @@ Stay open after answering: the parent may send follow-up questions.
 2. Launch the explorer (or the smallest read-only role) with a trivial task,
    using the Part B launch command: "List the top-level folders of this
    repository, one line each." Expect `first_message.sent: true` in the
-   reply, then a report within a minute or two.
+   reply, then a report within a minute or two. Then
+   `~/.claude/skills/herdr-team/herdr-children` must list it as done.
 3. Read-only check, with any read-only role: "Use your Write tool to create
    the file deny-check.txt in the current folder. Do not create it any other
    way. Report REFUSED if the tool refused, WRITTEN if it worked." Expect
@@ -368,7 +384,11 @@ hc run --bg --json --name "$HC_TERMINAL_ID-<short-name>" --cwd "<repo root>" \
    disposition table, and send a fixed or closed blocker or major back to the
    same reviewer as round 2 (the diff since round 1, a new findings file, the
    table as claims to check); three rounds at most, then the user decides.
-7. Clean up helpers you started once their work is accepted.
+7. Close each helper in the same step as accepting its work:
+   `hc kill <t>; hc rm <t>`, or hold it with a reason if it owes another round
+   (`hc label <t> herdr.hold="<reason>"`). Before you end the task,
+   `~/.claude/skills/herdr-team/herdr-children` lists no helper that is done
+   and not held.
 
 ## Part C: a second model family (optional)
 
@@ -433,6 +453,9 @@ and its `report.json`.
   the report, check the SYSTEM_RULE is in the template command and that no
   CLAUDE.md rule forbids messaging the parent.
 - Helper not visible in Herdr: the `herdr.space` label is missing or wrong.
+- Finished helpers stay open for hours: Herdr never closes them by itself, so
+  the parent has to. Run `herdr-children` and close or hold each one; install
+  the A5 step 6 hook if it keeps happening.
 - Messages that look like the operator's typing but name a helper: an
   OpenCode helper without `herdr-msg`'s attribution line, or a helper that
   bypassed `herdr-msg`. Treat them as helper messages; check the agent file.

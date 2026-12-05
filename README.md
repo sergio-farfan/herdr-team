@@ -2,7 +2,7 @@
 
 A Claude Code skill that sets up a visible team of helper agents in [Herdr](https://herdr.dev): every helper is a real terminal you can watch and steer, started by your main Claude Code session with the model and effort you pick, and reporting back when it is done.
 
-Version 2.1 (2 December 2026) adds code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
+Version 2.2 (5 December 2026) makes closing finished helpers part of accepting their work: Herdr keeps a finished helper open so you can send it another round, and parent sessions forget to close them. It adds a hold label for helpers kept on purpose, `herdr-children` to list the ones still open, and an optional Claude Code hook that reminds the parent. Version 2.1 (2 December 2026) added code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
 
 Background and the measurements behind the defaults:
 - [Herding coding agents](https://litmushorizons.com/2026/11/17/herding-coding-agents-with-herdr/): how I run the team, and what a controlled comparison of the rules showed.
@@ -44,7 +44,7 @@ Then it runs smoke tests. After that:
 git clone https://github.com/sergio-farfan/herdr-team.git
 mkdir -p ~/.claude/skills
 cp -R herdr-team/herdr-team ~/.claude/skills/
-chmod 755 ~/.claude/skills/herdr-team/herdr-msg
+chmod 755 ~/.claude/skills/herdr-team/herdr-msg ~/.claude/skills/herdr-team/herdr-children ~/.claude/skills/herdr-team/herdr-children-hook.py
 ```
 
 Then, in Herdr, open your repository, start `claude` and type `/herdr-team setup`. Read `herdr-msg` before you install it: it is short, and Codex is allowed to run it outside its sandbox.
