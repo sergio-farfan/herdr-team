@@ -1,11 +1,11 @@
 ---
 name: herdr-team
-description: Set up and run a team of helper agents in Herdr (version 2). "setup" interviews the user to pick a model and effort per role, writes the hc templates, the CLAUDE.md rules and a profile, and runs a smoke test. "tune" changes roles later. "review <scope>" runs an adversarial review by reviewers from different model families who cross-examine each other. Any other argument is a task to route to the right helper and launch. Helpers can message each other; Codex and OpenCode helpers talk through the herdr-msg command.
-argument-hint: "[setup | tune | review <scope> | <task to delegate>]"
+description: Set up and run a team of helper agents in Herdr (version 2.2). "setup" interviews the user to pick a model and effort per role, writes the hc templates, the CLAUDE.md rules and a profile, and runs a smoke test. "tune" changes roles later. "review <scope>" runs an adversarial review by reviewers from different model families who cross-examine each other. Any other argument is a task to route to the right helper and launch. Helpers can message each other; Codex and OpenCode helpers talk through the herdr-msg command. Finished helpers are closed as their work is accepted, with an optional reminder hook. "upgrade" brings a setup made with an earlier version up to date.
+argument-hint: "[setup | upgrade | tune | review <scope> | <task to delegate>]"
 disable-model-invocation: true
 ---
 
-# herdr-team, version 2.2 (5 December 2026)
+# herdr-team, version 2.2.1 (5 December 2026)
 
 Version 2 adds helpers that message each other, Codex and OpenCode helpers that
 report back and take follow-ups, adversarial reviews, and the model and effort
@@ -15,11 +15,17 @@ closing finished helpers part of accepting their work: a hold label for helpers
 kept on purpose, `herdr-children` to list the ones still open, and an optional
 Claude Code hook that reminds you. Files: this SKILL.md, `talking-helpers.md`,
 `review-rules.md`, `herdr-msg`, `herdr-children` and `herdr-children-hook.py`
-in the same folder.
+in the same folder. Version 2.2.1 makes setup check those files and the hc
+fields the reminders need, and adds an upgrade path (A7) for a setup made with
+an earlier version.
 
 Arguments: $ARGUMENTS
 
-- Empty or `setup`: run Part A from the start.
+- Empty or `setup`: if `profile.md` exists in this skill's folder, this is an
+  existing setup: show the version it records and ask whether to upgrade it
+  (A7, recommended) or start over (Part A from the start). Otherwise run Part A
+  from the start.
+- `upgrade`: follow A7.
 - `tune`: read `profile.md` in this skill's folder, show its table, ask what to
   change, then repeat A4 to A6 for the changed roles only.
 - `review <scope>`: an adversarial review of that scope. Follow Part E.
@@ -46,8 +52,18 @@ echo "terminal: ${HC_TERMINAL_ID:-NOT IN HERDR}"
 hc --version; claude --version
 codex --version 2>/dev/null; opencode --version 2>/dev/null
 hc templates
+ls -l ~/.claude/skills/herdr-team/
+hc get "$HC_TERMINAL_ID" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("close-reminder fields:", "ok" if all(k in d for k in ("status_ms","labels","reported")) else "missing")'
 ```
 
+- The skill folder must hold `SKILL.md`, `talking-helpers.md`,
+  `review-rules.md`, `herdr-msg`, `herdr-children` and
+  `herdr-children-hook.py`, the last three executable. A file missing: name
+  it and stop; the user reinstalls from the release or the repository. Not
+  executable: offer `chmod 755` on those three and run it on a yes.
+- `close-reminder fields: missing`: this herdr-core is too old for
+  `herdr-children` (tested on 0.1.23). Skip A5 step 6 and the herdr-children
+  check in A6 step 2, and say why.
 - Not macOS (`uname`): say that `herdr-msg` is tested on macOS only (it uses
   `ps -E` and `env -S`); Codex and OpenCode helpers may need changes.
 - `$HC_TERMINAL_ID` empty: stop. Ask the user to start Claude Code inside a
@@ -283,8 +299,8 @@ Stay open after answering: the parent may send follow-up questions.
 <!-- herdr-team:end -->
 ```
 
-4. Write `profile.md` in this skill's folder: the date, the versions from
-   A1, every answer from A3, the final table, the template names, the
+4. Write `profile.md` in this skill's folder: the date, the skill version
+   (2.2.1), the versions from A1, every answer from A3, the final table, the template names, the
    backup path if any.
 5. If Codex or OpenCode helpers were chosen (A3 question 8): read
    `talking-helpers.md` and do its setup now (install `herdr-msg`, the Codex
@@ -321,7 +337,29 @@ Stay open after answering: the parent may send follow-up questions.
 5. For each family chosen in A3 question 8, run its smoke test (C1 to C3).
 6. `hc kill <t>; hc rm <t>` for every helper.
 7. Summarise: the table, the files written, any backups, and the next step:
-   `/herdr-team <task>`.
+   `/herdr-team <task>`. If the user keeps helpers across Herdr restarts
+   (`hc run --keep`), mention the resume hooks in the repository's `osc7577/`
+   folder (see its README); this skill does not install them.
+
+### A7. Upgrade an existing setup
+
+For a setup made with an earlier version: the skill version in `profile.md`,
+or none recorded (version 2 or older). Write nothing without a yes, and back
+up every file before you change it, as in A5.
+
+1. Run the A1 checks.
+2. Rules block: build the A5 step 3 block with the answers in `profile.md`
+   ({N}, reviews, results folder), show the diff against the block between
+   the `herdr-team` markers in the user's `CLAUDE.md`, and replace it on a yes.
+3. Reviewer templates: if the reviewer or reviewer-final template does not
+   name `review-rules.md` (setups before 2.1), show the A5 role text for them
+   and rewrite those two on a yes. Leave the other templates alone.
+4. Close reminders: if `~/.claude/settings.json` does not name
+   `herdr-children-hook.py` yet, offer A5 step 6.
+5. Record the new skill version and the date in `profile.md`.
+6. Smoke test only what changed: A6 step 2 if a template changed, and
+   `~/.claude/skills/herdr-team/herdr-children` must run without an error.
+   Then summarise what changed and the backups.
 
 ## Part B: delegating a task
 

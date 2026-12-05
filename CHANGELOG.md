@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.1 (5 December 2026)
+
+- `/herdr-team setup` checks the installed skill folder (all six files, the three commands executable; it offers `chmod 755`) and that herdr-core's `hc get --json` has `status_ms`, `labels` and `reported`; without them it skips the close reminder and says why.
+- New `/herdr-team upgrade` (step A7): for a setup made with an earlier version it shows and, on a yes, applies the new rules block, the reviewer templates that predate `review-rules.md`, and the close reminder hook, with backups, then records the version in `profile.md`. `setup` offers it when `profile.md` already exists.
+- `profile.md` records the skill version. The setup summary points to the `osc7577/` resume hooks for helpers kept across restarts.
+- First packaged release: the skill folder as `.tar.gz` and `.zip`, with `SHA256SUMS`.
+
 ## 2.2.0 (5 December 2026)
 
 - Closing finished helpers is part of accepting their work. Herdr never closes a finished helper by itself (by design: the parent may send another round), and parent sessions forgot to close them, leaving finished helpers open for hours.

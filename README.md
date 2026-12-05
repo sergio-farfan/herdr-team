@@ -2,7 +2,7 @@
 
 A Claude Code skill that sets up a visible team of helper agents in [Herdr](https://herdr.dev): every helper is a real terminal you can watch and steer, started by your main Claude Code session with the model and effort you pick, and reporting back when it is done.
 
-Version 2.2 (5 December 2026) makes closing finished helpers part of accepting their work: Herdr keeps a finished helper open so you can send it another round, and parent sessions forget to close them. It adds a hold label for helpers kept on purpose, `herdr-children` to list the ones still open, and an optional Claude Code hook that reminds the parent. Version 2.1 (2 December 2026) added code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
+Version 2.2.1 (5 December 2026) makes `/herdr-team setup` check the installed files and the herdr-core fields the close reminders need, and adds `/herdr-team upgrade` for a setup made with an earlier version. Version 2.2 (5 December 2026) makes closing finished helpers part of accepting their work: Herdr keeps a finished helper open so you can send it another round, and parent sessions forget to close them. It adds a hold label for helpers kept on purpose, `herdr-children` to list the ones still open, and an optional Claude Code hook that reminds the parent. Version 2.1 (2 December 2026) added code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
 
 Background and the measurements behind the defaults:
 - [Herding coding agents](https://litmushorizons.com/2026/11/17/herding-coding-agents-with-herdr/): how I run the team, and what a controlled comparison of the rules showed.
@@ -40,6 +40,16 @@ Then it runs smoke tests. After that:
 
 ## Install
 
+Download the latest release: [github.com/sergio-farfan/herdr-team/releases/latest](https://github.com/sergio-farfan/herdr-team/releases/latest). Each release has the skill folder as `herdr-team-<version>.tar.gz` (or `.zip`) and a `SHA256SUMS` file. In the folder you downloaded them to:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+mkdir -p ~/.claude/skills
+tar -xzf herdr-team-<version>.tar.gz -C ~/.claude/skills/
+```
+
+The archive keeps the three commands executable. Or clone the repository:
+
 ```sh
 git clone https://github.com/sergio-farfan/herdr-team.git
 mkdir -p ~/.claude/skills
@@ -49,7 +59,7 @@ chmod 755 ~/.claude/skills/herdr-team/herdr-msg ~/.claude/skills/herdr-team/herd
 
 Then, in Herdr, open your repository, start `claude` and type `/herdr-team setup`. Read `herdr-msg` before you install it: it is short, and Codex is allowed to run it outside its sandbox.
 
-Upgrading from version 1: keep a copy of your old `SKILL.md`, copy the new folder over it, and run `/herdr-team setup` again; it backs up clashing templates and replaces the text between the rules block markers. The upgrade path has not been run end to end.
+Upgrading: keep a copy of your old skill folder, put the new files in its place, then type `/herdr-team upgrade`. It shows each change first (the rules block, the reviewer templates from before 2.1, the optional close reminder hook), backs up what it changes, and records the new version in `profile.md`. From version 1, run `/herdr-team setup` instead; it backs up clashing templates and replaces the text between the rules block markers. Neither upgrade path has been run end to end.
 
 ## What was tested (24 November 2026)
 
