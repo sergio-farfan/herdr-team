@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-# herdr-children-hook.py (herdr-team 2.2, 5 December 2026). MIT licence, see LICENSE.
+# ==============================================================================
+#  Title        : herdr-children reminder hook
+#  File         : herdr-team/herdr-children-hook.py
+#  Description  : Claude Code UserPromptSubmit and Stop hook that reminds a Herdr parent to close finished helpers
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-05
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 # Claude Code hook for UserPromptSubmit and Stop: reminds a Herdr parent to close
 # helpers that are done and not held. Reads only; never kills.
 # UserPromptSubmit: the list is added as context with the prompt (no extra turn; a

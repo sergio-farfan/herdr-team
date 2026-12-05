@@ -1,4 +1,16 @@
 #!/usr/bin/env -S python3 -I
+# ==============================================================================
+#  Title        : herdr-msg
+#  File         : herdr-team/herdr-msg
+#  Description  : Lets sandboxed helpers (Codex, OpenCode) message their parent, peers and children through herdr-core
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 2.0.0
+#  Created      : 2026-11-24
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 # herdr-msg: how sandboxed helpers (Codex, OpenCode) talk through herdr-core.
 # Part of the herdr-team skill, version 2 (24 November 2026), litmushorizons.com.
 #

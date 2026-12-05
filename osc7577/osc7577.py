@@ -1,3 +1,15 @@
+# ==============================================================================
+#  Title        : OSC 7577 shared reporter
+#  File         : osc7577/osc7577.py
+#  Description  : Shared signing and reporting for the OSC 7577 agent hooks in herdr-core terminals
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-03
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 """Shared OSC 7577 reporter for agent hooks in herdr-core terminals (Sergio Farfan, 3 December 2026).
 Interim until each agent's own Herdr integration reports OSC 7577 (see herdr-core issue #510)."""
 import base64, hashlib, json, os, shutil, subprocess, time

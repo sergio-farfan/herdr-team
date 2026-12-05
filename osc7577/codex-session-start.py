@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+# ==============================================================================
+#  Title        : Codex OSC 7577 hook
+#  File         : osc7577/codex-session-start.py
+#  Description  : SessionStart hook that reports how to resume a Codex session over OSC 7577
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-03
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 """Codex SessionStart hook: report `codex resume <session id>` plus session flags over OSC 7577.
 Sergio Farfan, 3 December 2026. Installed in ~/.codex/hooks.json; Codex runs it only after you approve it with /hooks."""
 import json, os, sys

@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+# ==============================================================================
+#  Title        : Kimi Code OSC 7577 hook
+#  File         : osc7577/kimi-session-start.py
+#  Description  : SessionStart hook that reports how to resume a Kimi Code session over OSC 7577
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-03
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 """Kimi Code SessionStart hook: report `kimi --session <id>` plus session flags over OSC 7577.
 Sergio Farfan, 3 December 2026. Listed in ~/.kimi-code/config.toml between the herdr-osc7577 markers;
 acts only in herdr-core terminals with a token."""

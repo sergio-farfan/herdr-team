@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+# ==============================================================================
+#  Title        : Grok OSC 7577 hook
+#  File         : osc7577/grok-session-start.py
+#  Description  : SessionStart hook that reports how to resume a Grok session over OSC 7577
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-03
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 """Grok SessionStart hook: report `grok --resume <session id>` plus session flags over OSC 7577.
 Sergio Farfan, 3 December 2026. Installed as its own file in ~/.grok/hooks/ (Grok merges every
 ~/.grok/hooks/*.json); acts only in herdr-core terminals with a token."""

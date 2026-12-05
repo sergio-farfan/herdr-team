@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+# ==============================================================================
+#  Title        : Claude Code OSC 7577 hook
+#  File         : osc7577/claude-session-start.py
+#  Description  : SessionStart hook that tells herdr-core how to resume this Claude Code session (OSC 7577)
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-02
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 """Claude Code SessionStart hook: tell herdr-core how to resume this session (OSC 7577).
 
 Sergio Farfan, 2 December 2026. Interim until Herdr's own Claude Code integration reports

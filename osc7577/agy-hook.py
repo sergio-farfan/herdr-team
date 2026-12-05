@@ -1,4 +1,16 @@
 #!/usr/bin/env python3
+# ==============================================================================
+#  Title        : Antigravity CLI OSC 7577 hook
+#  File         : osc7577/agy-hook.py
+#  Description  : PreInvocation hook that reports how to resume an agy conversation over OSC 7577
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-03
+#  Updated      : 2026-12-05
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
 """Antigravity CLI (agy) hook on PreInvocation: report `agy --conversation <id>` plus session flags over OSC 7577.
 Sergio Farfan, 3 December 2026. Block "herdr-osc7577" in ~/.gemini/config/hooks.json. agy expects a JSON object on
 stdout, so every path prints {}. Reports through osc7577-relaunch, so a resumed agy is reported again at once."""
