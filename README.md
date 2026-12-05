@@ -48,7 +48,7 @@ mkdir -p ~/.claude/skills
 tar -xzf herdr-team-<version>.tar.gz -C ~/.claude/skills/
 ```
 
-The archive keeps the three commands executable. Or clone the repository:
+For the zip, the last line is `unzip herdr-team-<version>.zip -d ~/.claude/skills/`. Both archives keep the three commands executable. Or clone the repository:
 
 ```sh
 git clone https://github.com/sergio-farfan/herdr-team.git

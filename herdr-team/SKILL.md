@@ -1,6 +1,6 @@
 ---
 name: herdr-team
-description: Set up and run a team of helper agents in Herdr (version 2.2). "setup" interviews the user to pick a model and effort per role, writes the hc templates, the CLAUDE.md rules and a profile, and runs a smoke test. "tune" changes roles later. "review <scope>" runs an adversarial review by reviewers from different model families who cross-examine each other. Any other argument is a task to route to the right helper and launch. Helpers can message each other; Codex and OpenCode helpers talk through the herdr-msg command. Finished helpers are closed as their work is accepted, with an optional reminder hook. "upgrade" brings a setup made with an earlier version up to date.
+description: Set up and run a team of helper agents in Herdr. "setup" interviews the user to pick a model and effort per role, writes the hc templates, the CLAUDE.md rules and a profile, and runs a smoke test. "tune" changes roles later. "review <scope>" runs an adversarial review by reviewers from different model families who cross-examine each other. Any other argument is a task to route to the right helper and launch. Helpers can message each other; Codex and OpenCode helpers talk through the herdr-msg command. Finished helpers are closed as their work is accepted, with an optional reminder hook. "upgrade" brings a setup made with an earlier version up to date.
 argument-hint: "[setup | upgrade | tune | review <scope> | <task to delegate>]"
 disable-model-invocation: true
 ---
@@ -23,7 +23,9 @@ Arguments: $ARGUMENTS
 
 - Empty or `setup`: if `profile.md` exists in this skill's folder, this is an
   existing setup: show the version it records and ask whether to upgrade it
-  (A7, recommended) or start over (Part A from the start). Otherwise run Part A
+  (A7, recommended) or start over (Part A from the start). A profile without
+  the A3 answers (version 1: no peer-messages or reviews answer) goes to
+  Part A. Otherwise run Part A
   from the start.
 - `upgrade`: follow A7.
 - `tune`: read `profile.md` in this skill's folder, show its table, ask what to
@@ -53,9 +55,11 @@ hc --version; claude --version
 codex --version 2>/dev/null; opencode --version 2>/dev/null
 hc templates
 ls -l ~/.claude/skills/herdr-team/
-hc get "$HC_TERMINAL_ID" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("close-reminder fields:", "ok" if all(k in d for k in ("status_ms","labels","reported")) else "missing")'
+hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -c 'import json,sys; t=sys.stdin.read().strip(); d=json.loads(t) if t.startswith("{") else {}; print("close-reminder fields:", "ok" if all(k in d for k in ("status_ms","labels","reported")) else "missing")'
 ```
 
+- Check `$HC_TERMINAL_ID` first (the bullet on an empty terminal below):
+  outside Herdr the two lines above say nothing useful.
 - The skill folder must hold `SKILL.md`, `talking-helpers.md`,
   `review-rules.md`, `herdr-msg`, `herdr-children` and
   `herdr-children-hook.py`, the last three executable. A file missing: name
@@ -299,9 +303,10 @@ Stay open after answering: the parent may send follow-up questions.
 <!-- herdr-team:end -->
 ```
 
-4. Write `profile.md` in this skill's folder: the date, the skill version
-   (2.2.1), the versions from A1, every answer from A3, the final table, the template names, the
-   backup path if any.
+4. Write `profile.md` in this skill's folder: the date, the skill version (the
+   one in this file's title), the `CLAUDE.md` path that holds the rules block,
+   the versions from A1, every answer from A3, the final table, the template
+   names, the backup path if any.
 5. If Codex or OpenCode helpers were chosen (A3 question 8): read
    `talking-helpers.md` and do its setup now (install `herdr-msg`, the Codex
    rule, the OpenCode agent file), showing each file before writing it.
@@ -343,21 +348,30 @@ Stay open after answering: the parent may send follow-up questions.
 
 ### A7. Upgrade an existing setup
 
-For a setup made with an earlier version: the skill version in `profile.md`,
-or none recorded (version 2 or older). Write nothing without a yes, and back
-up every file before you change it, as in A5.
+For a setup made with version 2 or later: the skill version in `profile.md`,
+or none recorded (2.0 to 2.2). A profile without the A3 answers is from
+version 1: run Part A instead. Write nothing without a yes. Before each change,
+back it up next to the original: `CLAUDE.md.bak-<YYYYMMDD-HHMM>`,
+`profile.md.bak-<YYYYMMDD-HHMM>`, the templates folder as in A5 step 1, and
+`settings.json` as in A5 step 6.
 
 1. Run the A1 checks.
 2. Rules block: build the A5 step 3 block with the answers in `profile.md`
-   ({N}, reviews, results folder), show the diff against the block between
-   the `herdr-team` markers in the user's `CLAUDE.md`, and replace it on a yes.
-3. Reviewer templates: if the reviewer or reviewer-final template does not
+   ({N} and the reviews choice). Take the `CLAUDE.md` path from `profile.md`;
+   when it is not recorded (every profile before 2.2.1), look for the
+   `herdr-team` markers in `~/.claude/CLAUDE.md` and the repository's
+   `CLAUDE.md` and ask which one. Show the diff against the text between the
+   markers and replace it on a yes.
+3. Reviewer templates (names and prefix from the template list in
+   `profile.md`): if the reviewer or reviewer-final template does not
    name `review-rules.md` (setups before 2.1), show the A5 role text for them
    and rewrite those two on a yes. Leave the other templates alone.
 4. Close reminders: if `~/.claude/settings.json` does not name
-   `herdr-children-hook.py` yet, offer A5 step 6.
+   `herdr-children-hook.py` yet, offer A5 step 6, unless the A1 fields check
+   said missing.
 5. Record the new skill version and the date in `profile.md`.
-6. Smoke test only what changed: A6 step 2 if a template changed, and
+6. Smoke test only what changed: A6 step 2 if a template changed, and,
+   unless the A1 fields check said missing,
    `~/.claude/skills/herdr-team/herdr-children` must run without an error.
    Then summarise what changed and the backups.
 
