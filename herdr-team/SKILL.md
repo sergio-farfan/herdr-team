@@ -371,7 +371,8 @@ back it up next to the original: `CLAUDE.md.bak-<YYYYMMDD-HHMM>`,
    and rewrite those two on a yes. If a reviewer template runs at xhigh, offer
    the 2.3 efforts: reviewer at medium (the tier raises it to high with
    `--effort high`), reviewer-final and the large-tier reviewer at high; xhigh
-   only on request. Leave the other templates alone.
+   only on request, and update the large-tier reviewer's description line
+   the same way as the rules block. Leave the other templates alone.
 4. Close reminders: if `~/.claude/settings.json` does not name
    `herdr-children-hook.py` yet, offer A5 step 6, unless the A1 fields check
    said missing.
