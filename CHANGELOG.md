@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 (unreleased, branch next)
+
+- `review-rules.md` 2.3: how much review a change gets, by impact and size (tiers 0 to 3; small means under about 80 changed lines and one concern), one reviewer per change by default, the large-tier reviewer plus a second family only for a production change over about 300 lines or on request, the final review done by the session when every task was tier 0 or 1 and the diff is under about 300 lines.
+- Rounds: two by default, three at most, every pass counts; a fix under about 15 lines pinned by a test needs no new round; a one-hour time box for changes under about 200 lines.
+- Severity calibration: a major needs a concrete damage path and a reproduction; races in a single-user local tool are minor; a major raised again without new evidence does not reopen a round.
+- Why: two days of review records showed about 30 security passes with no blocker or major, one change reviewed in about 15 rounds over 11 hours, and a local tool reviewed for 11.5 hours.
+
 ## 2.2.1 (5 December 2026)
 
 - `/herdr-team setup` checks the installed skill folder (all six files, the three commands executable; it offers `chmod 755`) and that herdr-core's `hc get --json` has `status_ms`, `labels` and `reported`; without them it skips the close reminder and says why.
