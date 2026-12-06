@@ -5,7 +5,10 @@
 - `review-rules.md` 2.3: how much review a change gets, by impact and size (tiers 0 to 3; small means under about 80 changed lines and one concern), one reviewer per change by default, the large-tier reviewer plus a second family only for a production change over about 300 lines or on request, the final review done by the session when every task was tier 0 or 1 and the diff is under about 300 lines.
 - Rounds: two by default, three at most, every pass counts; a fix under about 15 lines pinned by a test needs no new round; a one-hour time box for changes under about 200 lines.
 - Severity calibration: a major needs a concrete damage path and a reproduction; races in a single-user local tool are minor; a major raised again without new evidence does not reopen a round.
-- Why: two days of review records showed about 30 security passes with no blocker or major, one change reviewed in about 15 rounds over 11 hours, and a local tool reviewed for 11.5 hours.
+- Reviewers run at the tier's effort: the reviewer template defaults to medium, and a review that needs high launches the reviewer directly with the template's read-only flags.
+- A blocked helper's prompt is answered only with the user's own answer; the session never answers it itself.
+- `/herdr-team upgrade` offers the 2.3 reviewer efforts and replaces the old "large or risky change" wording where a setup has it.
+- Why: my own review records over two days showed many reviews that could not change the outcome: security passes that found nothing, one change in about 15 rounds, a local tool reviewed for most of a day.
 
 ## 2.2.1 (5 December 2026)
 
