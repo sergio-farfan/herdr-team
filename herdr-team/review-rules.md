@@ -14,6 +14,7 @@ Size the review to the risk. The session that owns the change picks the tier fro
 
 - One reviewer per change by default. A cheaper second-family helper may be the one reviewer at tier 0 or 1 (check each of its findings); it is not added as an extra voice on higher tiers.
 - When unsure between two rows, take the higher one.
+- The effort in the table is the reviewer's effort: when a reviewer template carries another, launch the reviewer directly at the tier's effort.
 - The final whole-branch review (reviewer-final) is done by the session itself when every task was tier 0 or 1 and the whole diff is under about 300 lines.
 
 ## Reviewer
