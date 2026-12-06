@@ -5,7 +5,7 @@ argument-hint: "[setup | upgrade | tune | review <scope> | <task to delegate>]"
 disable-model-invocation: true
 ---
 
-# herdr-team, version 2.3.0 (unreleased)
+# herdr-team, version 2.3.0 (6 December 2026)
 
 Version 2 adds helpers that message each other, Codex and OpenCode helpers that
 report back and take follow-ups, adversarial reviews, and the model and effort

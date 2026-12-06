@@ -1,4 +1,4 @@
-# Code review rules (herdr-team, version 2.3, unreleased)
+# Code review rules (herdr-team, version 2.3, 6 December 2026)
 
 Read by every reviewer helper before it reviews, and by the session that owns the change. Adapted from "How the Claude Code team does code review" (claude.dev blog): a review converges in a few rounds, old bugs are told apart from new ones, every finding gets an answer, and every miss improves a layer. A repository's `REVIEW.md` (at `git rev-parse --show-toplevel`) adds rules for that repository.
 
