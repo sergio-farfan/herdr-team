@@ -5,7 +5,7 @@ argument-hint: "[setup | upgrade | tune | doctor | playbooks | playbook save <na
 disable-model-invocation: true
 ---
 
-# herdr-team, version 2.4.0 (unreleased)
+# herdr-team, version 2.4.0 (14 December 2026)
 
 Version 2.4 tells the parent when a Claude helper waits for a usage limit and
 marks a helper that stopped on an API error (a hook that only helpers load; hc

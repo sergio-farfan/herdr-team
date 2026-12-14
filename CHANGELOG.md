@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.0 (unreleased)
+## 2.4.0 (14 December 2026)
 
 - Failure reports: `herdr-helper-hook.py`, loaded only by helpers through `--settings helper-settings.json` in every Claude template. When a turn ends on an API error (StopFailure) it tells the parent with `hc send`: a claude.ai usage limit sets `herdr-team.limit=<reset>` and says what happens next: Claude Code 2.1.234 or later usually waits and continues after the reset, but opens a menu instead for a reset more than 24 hours away or with automatic continue off, so the note says when to send one follow-up; a gateway's spend limit is not treated as one. Any other error sets `herdr-team.stopped=<error>`; hc already tells the parent that the helper hit an error, so the hook sends its own note (pointing to the helper's screen) only for a helper launched with `--no-notify`. The `quota_auto_resume_fired`, `_stale` and `_disabled` notifications clear the limit and say whether the helper continued or needs one follow-up. A normal turn end clears both labels. The helper hook needs Claude Code 2.1.251 or later (setup and doctor check it). Hooks merge across settings levels, so the user's own hooks still run and `~/.claude/settings.json` is not touched.
 - The model in every report: SessionStart and PostModelSwitch label each Claude helper `herdr-team.model`; a switch Claude Code makes on its own is also told to the parent. The COMMON report line now starts with the model, for helpers without the hook.
