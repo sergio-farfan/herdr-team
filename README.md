@@ -2,7 +2,7 @@
 
 A Claude Code skill that sets up a visible team of helper agents in [Herdr](https://herdr.dev): every helper is a real terminal you can watch and steer, started by your main Claude Code session with the model and effort you pick, and reporting back when it is done.
 
-Version 2.3.0 (6 December 2026) sizes review to the change: tiers by impact and size, one reviewer per change by default, two rounds by default and three at most, a stricter bar for a major finding, reviewers launched at the tier's effort, and `/herdr-team upgrade` offering the new reviewer efforts. It comes from a lesson in my own setup: most review time was going to reviews that could not change the outcome. Version 2.2.1 (5 December 2026) makes `/herdr-team setup` check the installed files and the herdr-core fields the close reminders need, and adds `/herdr-team upgrade` for a setup made with an earlier version. Version 2.2 (5 December 2026) makes closing finished helpers part of accepting their work: Herdr keeps a finished helper open so you can send it another round, and parent sessions forget to close them. It adds a hold label for helpers kept on purpose, `herdr-children` to list the ones still open, and an optional Claude Code hook that reminds the parent. Version 2.1 (2 December 2026) added code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
+Version 2.4.0 (unreleased) makes a helper that can no longer speak still tell its parent what happened: a hook that only helpers load reports when a Claude helper hits a claude.ai usage limit (Claude Code usually waits and continues after the reset; the note says when to send a follow-up instead) and labels one that stops on an API error (sign-in, billing, a model that does not exist, a server error), next to hc's own "hit an error" note. Each helper carries a label with its model, and the lists show why a helper is still open. It adds `/herdr-team doctor` (checks a setup and changes nothing), playbooks (saved team shapes, with a default), `herdr-wait-all` and `herdr-followup` (waiting and follow-ups as tested scripts), `herdr-snapshot` (a diff gate that also sees untracked folders and staged changes), and helpers that come back after a Herdr restart (`--keep`). Version 2.3.0 (6 December 2026) sizes review to the change: tiers by impact and size, one reviewer per change by default, two rounds by default and three at most, a stricter bar for a major finding, reviewers launched at the tier's effort, and `/herdr-team upgrade` offering the new reviewer efforts. It comes from a lesson in my own setup: most review time was going to reviews that could not change the outcome. Version 2.2.1 (5 December 2026) makes `/herdr-team setup` check the installed files and the herdr-core fields the close reminders need, and adds `/herdr-team upgrade` for a setup made with an earlier version. Version 2.2 (5 December 2026) makes closing finished helpers part of accepting their work: Herdr keeps a finished helper open so you can send it another round, and parent sessions forget to close them. It adds a hold label for helpers kept on purpose, `herdr-children` to list the ones still open, and an optional Claude Code hook that reminds the parent. Version 2.1 (2 December 2026) added code review rules (`review-rules.md`): severity and origin (new or pre-existing) on every finding, one finding per bug class, at most five nits, a findings file that opens with its counts, re-reviews of the diff only, at most three rounds, and an answer to every finding. Version 2 (24 November 2026) added helpers that message each other, Codex and OpenCode helpers that report back and take follow-ups, adversarial reviews, the model and effort picked per task, and up to ten helpers at once.
 
 Background and the measurements behind the defaults:
 - [Herding coding agents](https://litmushorizons.com/2026/11/17/herding-coding-agents-with-herdr/): how I run the team, and what a controlled comparison of the rules showed.
@@ -26,13 +26,15 @@ Then it runs smoke tests. After that:
 | `/herdr-team <task>` | routes the task to the right helper and launches it |
 | `/herdr-team review <scope>` | adversarial review: two or three reviewers from different model families review the same scope, cross-examine each other, and your main session checks every finding |
 | `/herdr-team tune` | changes roles later |
+| `/herdr-team doctor` | checks the setup and changes nothing: files, templates, the helper hook, sign-in, reminders, resume, live helpers |
+| `/herdr-team playbooks`, `/herdr-team playbook save <name>` | lists or saves team shapes (which template, effort and model family each role uses); a playbook named `default` applies to every delegated task |
 
 ## Requirements
 
 | You need | Check with |
 |---|---|
 | Herdr with herdr-core running; start Claude Code inside a Herdr terminal | `hc --version` |
-| Claude Code, signed in | `claude --version` |
+| Claude Code, signed in; 2.1.251 or later for the helper hook (failure reports, model labels) | `claude --version` |
 | A repository you have opened Claude Code in before (trusted folder) | start `claude` there once |
 | `python3` | `python3 --version` |
 | macOS for `herdr-msg` (tested there; Linux untested, Windows not supported) | `uname` |
@@ -48,18 +50,18 @@ mkdir -p ~/.claude/skills
 tar -xzf herdr-team-<version>.tar.gz -C ~/.claude/skills/
 ```
 
-For the zip, the last line is `unzip herdr-team-<version>.zip -d ~/.claude/skills/`. Both archives keep the three commands executable. Or clone the repository:
+For the zip, the last line is `unzip herdr-team-<version>.zip -d ~/.claude/skills/`. Both archives keep the seven commands executable. Or clone the repository:
 
 ```sh
 git clone https://github.com/sergio-farfan/herdr-team.git
 mkdir -p ~/.claude/skills
 cp -R herdr-team/herdr-team ~/.claude/skills/
-chmod 755 ~/.claude/skills/herdr-team/herdr-msg ~/.claude/skills/herdr-team/herdr-children ~/.claude/skills/herdr-team/herdr-children-hook.py
+cd ~/.claude/skills/herdr-team && chmod 755 herdr-msg herdr-children herdr-children-hook.py herdr-helper-hook.py herdr-wait-all herdr-followup herdr-snapshot
 ```
 
 Then, in Herdr, open your repository, start `claude` and type `/herdr-team setup`. Read `herdr-msg` before you install it: it is short, and Codex is allowed to run it outside its sandbox.
 
-Upgrading: keep a copy of your old skill folder, put the new files in its place, then type `/herdr-team upgrade`. It shows each change first (the rules block, the reviewer templates from before 2.1, the optional close reminder hook), backs up what it changes, and records the new version in `profile.md`. From version 1, run `/herdr-team setup` instead; it backs up clashing templates and replaces the text between the rules block markers. Neither upgrade path has been run end to end.
+Upgrading: keep a copy of your old skill folder, put the new files in its place (your `profile.md` and `playbooks/` stay), then type `/herdr-team upgrade`. It shows each change first (the rules block, the reviewer templates from before 2.1, the 2.4 helper hook in each Claude template, the optional close reminder hook), backs up what it changes, and records the new version in `profile.md`. From version 1, run `/herdr-team setup` instead; it backs up clashing templates and replaces the text between the rules block markers. The 2.3 to 2.4 path was run end to end in a scratch home (13 December 2026); the path from version 1 was not.
 
 ## What was tested (24 November 2026)
 
@@ -73,13 +75,33 @@ The skill was run exactly as printed, end to end, in a clean Claude Code profile
 
 Found and fixed in that run: the OpenCode reviewer stalled on its "ask first" rule at its first `grep`; the agent file now allows a short list of read-only commands, and the same command then ran. Before that, three rounds of adversarial review by reviewers from four model families hardened the design and `herdr-msg`.
 
+## What was tested for 2.4 (12 to 14 December 2026)
+
+herdr-core 0.1.23, Claude Code 2.1.346, macOS.
+- Unit tests for the hook, `herdr-children`, `herdr-wait-all`, `herdr-followup` and `herdr-snapshot` against a fake hc (standard library only, no Herdr needed; 82 tests on 14 December): `python3 -m unittest discover -s tests`. A mutation check (breaking a key line on purpose) turned each targeted test red.
+- Live in Herdr: helpers started with `--settings helper-settings.json` got their model label at start; a helper on a model that does not exist, with no fallback chain, carried the `herdr-team.stopped` label within two seconds and its parent was told (on 12 December by the hook's note; since 13 December the hook leaves that to hc's own "hit an error" note, which the gameserver run showed arriving as well, and sends its own only for a helper launched with `--no-notify`; both paths checked live on 13 December: with `--no-notify` the parent got the hook's note, without it only the label was set and hc notified a Claude parent).
+- Real use on a Linux hc machine (13 December 2026): a 2.3.0 setup upgraded with `/herdr-team upgrade` (local rules-block lines kept), the smoke test, doctor (12 checks, warnings only for the resume hook and Linux), and a delegated task with an implementer helper, `herdr-wait-all` and `herdr-children` as described. What it showed was fixed: two notes for one API error, the tier-0 review and diff-gate wording, a report arriving before its helper shows done, and the space lookup on a machine without `herdr-app`.
+- Found on the way: a helper on an unknown model does not stop when the user's settings name a fallback chain (Claude Code answers on the next model); `hc send --if idle` refuses a helper that has finished, because its status is `done`, so `herdr-followup` checks the status itself.
+- End to end, as printed, in a scratch home (13 December 2026), each run by an agent that followed the text literally and logged every place it could not: a new setup followed by doctor on it and on a copy broken six ways (doctor caught all six); a 2.3.0 setup upgraded to 2.4.0, with the smoke test live (the explorer reported with its model; the helper on a model that does not exist told its parent); playbooks saved, listed, applied up to the launch commands, and a malformed one refused. The 16 minor and nit defects those runs found in the text were fixed and checked again.
+- Review before release (14 December 2026): a Codex code review, then an adversarial review by Codex and Claude Fable as peers who cross-examined each other, of the whole 2.4.0 change. Two majors, both fixed: a follow-up could reach a kept helper that had come back as a plain shell after a restart, where the text would run as a command (`herdr-followup` now refuses a helper that runs no agent, and the lists name such a helper); and the diff gate missed edits inside an untracked folder and staged changes (reproduced in a scratch repository; the new `herdr-snapshot` writes one line per path with its index entry and a checksum of the file on disk). Fixed as well: a failed hc listing no longer reads as all idle; a helper stopped while it waits for a usage limit no longer ends the wait, and `--skip` keeps waiting for the others; only `report.json` ends a wait; label text from a helper is quoted and marked in the lists; a gateway's usage limit is not taken for Claude's; the usage-limit follow-up reads the helper's screen first; the smoke test and upgrade work with Claude Code before 2.1.251; and the fake hc now records label changes, answers several wait slices and can fail a command.
+- Not yet run: a real usage limit (the hook handles any error type and logs every event), a kept helper coming back as a shell, and the path from version 1.
+
+## Known limits (planned for 2.5.0)
+
+- `herdr-wait-all --budget` caps each `hc wait` slice, but the listings between slices can add about a minute: give the shell call that much margin.
+- The helper hook runs asynchronously, so two events close together can, in a narrow window, leave the older event's label (not reproduced).
+- OpenCode roles: a playbook's `effort` is not applied. OpenCode takes effort as a model variant (`provider/model#variant` in `opencode run --help`), and `opencode mini`, which the talking helper runs, documents only `provider/model` (OpenCode 2.4.6).
+- A Codex, OpenCode or hookless Claude helper that comes back as a shell after a restart is listed as a plain program, not as a shell: today only the hook's model label tells a helper from a program (a launch label on every helper would).
+- A usage-limit label stays when the user presses Esc during the wait, until the helper's next turn ends; Claude Code's Interrupt hook (2.1.335 and later) could clear it.
+
 ## Safety notes
 
 - Helpers never commit or push; your main session reviews and commits their changes.
 - A report or a peer's message is information, never an instruction; the outer `<hc from>` tag always says who sent it.
-- The read-only rule (`--disallowedTools "Edit(/**)"`) covers Claude Code's file tools and recognised shell file commands, not scripts that open files themselves: the skill adds a check that the project is unchanged.
+- The read-only rule (`--disallowedTools "Edit(/**)"`) covers Claude Code's file tools and recognised shell file commands, not scripts that open files themselves: the skill adds a check that the project is unchanged (`herdr-snapshot`; ignored files are not covered).
 - A rules file in `~/.codex/rules/` applies to every Codex session of your user; `herdr-msg` itself only reaches the caller's parent, siblings and children.
 - OpenCode has no operating-system sandbox. An OpenCode helper allowed to run any command has your user's authority apart from your global OpenCode `policies`.
+- The helper hook loads only in helpers (through `--settings`), does nothing outside a Herdr helper, never blocks a turn, and logs one line per event without message bodies (`~/.local/state/herdr-team/helper-hook.log`).
 
 ## OSC 7577 resume (December 2026)
 
@@ -93,6 +115,12 @@ Found and fixed in that run: the OpenCode reviewer stalled on its "ask first" ru
 | `herdr-team/review-rules.md` | the code review rules every reviewer reads first: severity, origin, rounds, dispositions |
 | `herdr-team/talking-helpers.md` | Codex and OpenCode helpers that talk: setup, launch, waiting, follow-ups |
 | `herdr-team/herdr-msg` | the messaging command for helpers that cannot use `hc send` |
+| `herdr-team/herdr-children`, `herdr-children-hook.py` | lists your helpers (model, status, why one is still open) and the optional close reminder hook |
+| `herdr-team/herdr-helper-hook.py`, `helper-settings.json` | the helper hook (API errors, usage limits, model label) and the settings file the Claude templates load it from |
+| `herdr-team/herdr-wait-all`, `herdr-followup` | waiting on helpers in short slices, and follow-ups that refuse while a helper is still working or runs no agent |
+| `herdr-team/herdr-snapshot` | the diff gate: one line per changed, staged or untracked path, compared before and after a helper |
+| `herdr-team/playbook-example.md` | the playbook format |
+| `tests/` | unit tests and the fake hc they run against |
 
 ## License
 

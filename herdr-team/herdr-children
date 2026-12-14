@@ -2,11 +2,11 @@
 # ==============================================================================
 #  Title        : herdr-children
 #  File         : herdr-team/herdr-children
-#  Description  : Lists the Herdr helpers of this terminal that are done and not held, with close lines
+#  Description  : Lists the Herdr helpers of this terminal: model, status, why one is still open; close lines for the done ones
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-05
-#  Updated      : 2026-12-05
+#  Updated      : 2026-12-14
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -14,17 +14,45 @@
 # Lists the hc children of this terminal ($HC_TERMINAL_ID) that are done (idle after
 # reporting) and not held, with how long they have been done (hc's own status_ms) and
 # the lines that close them. Reads only; never kills anything.
+# Labels set by herdr-helper-hook.py (2.4.0): herdr-team.model (the model Claude Code reports),
+# herdr-team.limit (waiting for a usage limit: usually continues on its own, never listed as closable),
+# herdr-team.stopped (stopped on an API error: read its screen first, never listed as closable).
+# Label values can be set by the helper itself (hc label), so they are cleaned before they are
+# shown: control characters and angle brackets removed, length capped, an unexpected stopped
+# value withheld, and each value marked as set by the helper.
+# A live child that runs no agent and carries herdr-team.model came back as a shell after a
+# restart (a kept helper without its resume hook): listed as such, never as closable.
+# hc ls failing is an error (exit 1; --json prints {"error": ...}), never an empty list.
 # Usage: herdr-children [--remind] [--json] [--parent tN]
-#   (default)  one line per live child: address, name, status, minutes in that status, hold reason
+#   (default)  one line per live child: address, name, status, minutes in that status, model, why it is open
 #   --remind   print a reminder only when a child is done and not held (empty output otherwise)
 #   --json     the same data as JSON
 # Hold a child kept on purpose (another review round):  hc label <t> herdr.hold="<reason>"
 # Release the hold:                                      hc label <t> herdr.hold=
 # HERDR_HC names the hc command (tests use a stub).
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
 HC = os.environ.get("HERDR_HC", "hc")
 DONE = {"done", "idle"}
+AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
+
+
+def clean(text, limit):
+    """One line of plain text: no control characters, no angle brackets (no tag look-alikes)."""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text or ""))
+    text = re.sub(r"\s+", " ", text.replace("<", "(").replace(">", ")")).strip()
+    return text[:limit]
+
+
+def stopped_value(v):
+    # the hook writes a Claude Code error type (lower case, underscores) or usage-limit / limit-reset
+    v = clean(v, 60)
+    return v if not v or re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", v) else "unexpected label text"
+
+
+def limit_value(v):
+    v = clean(v, 60)
+    return v if not v or re.fullmatch(r"[\w :.,+/-]{1,40}", v) else "unknown"
 
 
 DEADLINE = time.time() + 20  # whole run, so a caller's 30 s hook timeout is never reached
@@ -42,7 +70,9 @@ def hc_json(*args):
 
 
 def children(parent):
-    ls = hc_json("ls") or {}
+    ls = hc_json("ls")
+    if not isinstance(ls, dict):
+        return None
     out = []
     for t in ls.get("terminals", []):
         if t.get("parent") != parent or t.get("state") != "live":
@@ -52,31 +82,75 @@ def children(parent):
         state = st.get("state") if isinstance(st, dict) else st
         since = g.get("status_ms")
         mins = int((time.time() * 1000 - since) / 60000) if since else None
-        out.append({"address": t["address"], "name": t.get("name") or "-", "status": state or "-",
+        labels = g.get("labels") or {}
+        model = clean(labels.get("herdr-team.model"), 60)
+        agent = t.get("agent")
+        shell = bool(not state and agent and agent not in AGENTS and model)
+        out.append({"address": t["address"], "name": clean(t.get("name") or "-", 40), "status": state or "-",
                     "minutes": mins, "status_ms": since, "reported": bool(g.get("reported")),
-                    "hold": (g.get("labels") or {}).get("herdr.hold") or ""})
+                    "hold": clean(labels.get("herdr.hold"), 80), "model": model,
+                    "limit": limit_value(labels.get("herdr-team.limit")),
+                    "stopped": stopped_value(labels.get("herdr-team.stopped")), "shell": shell})
     return out
 
 
 def closable(kids):
-    # done or idle after it has reported at least once (a helper that has not started is not listed)
-    return [k for k in kids if k["status"] in DONE and k["reported"] and not k["hold"]]
+    # done or idle after it has reported at least once (a helper that has not started is not listed);
+    # never one that is held, waiting for a usage limit, or stopped on an API error
+    return [k for k in kids if k["status"] in DONE and k["reported"]
+            and not (k["hold"] or k["limit"] or k["stopped"] or k["shell"])]
+
+
+def stopped(kids):
+    # stopped on an API error and not working again (the label stays until its next turn ends)
+    return [k for k in kids if k["stopped"] and not k["hold"] and not k["limit"] and k["status"] != "working"]
+
+
+def attention(kids):
+    """The helpers the reminder names for the parent to act on (the Stop hook reminds once per state)."""
+    return [k["address"] for k in closable(kids) + stopped(kids) + [k for k in kids if k["shell"]]]
+
+
+def why_open(k):
+    if k["shell"]:
+        return "came back as a shell (no agent runs there): hc read it, then relaunch or close it"
+    if k["hold"]:
+        return 'held: "%s" (label set by the helper or its parent)' % k["hold"]
+    if k["limit"]:
+        return "waiting for the usage limit (resets %s)" % k["limit"]
+    if k["stopped"] and k["status"] != "working":
+        return 'stopped on an API error: "%s" (label set by the helper)' % k["stopped"]
+    return ""
 
 
 def reminder(kids):
     c = closable(kids)
-    if not c:
+    stop = stopped(kids)
+    shells = [k for k in kids if k["shell"]]
+    if not c and not stop and not shells:  # a stopped helper or a shell needs the parent even when nothing is closable
         return ""
-    lines = ["Children of this session (%s) that are done and not held:" % PARENT]
-    for k in c:
-        age = "" if k["minutes"] is None else ", done for %d min" % k["minutes"]
-        lines.append("- %s %s%s" % (k["address"], k["name"], age))
-    lines.append("Once their reports are accepted, close them: " +
-                 "; ".join("hc kill %s; hc rm %s" % (k["address"], k["address"]) for k in c) + ".")
-    lines.append('A child kept on purpose (another review round) is held instead: hc label <t> herdr.hold="<reason>".')
+    lines = []
+    if c:
+        lines.append("Children of this session (%s) that are done and not held:" % PARENT)
+        for k in c:
+            age = "" if k["minutes"] is None else ", done for %d min" % k["minutes"]
+            lines.append("- %s %s%s" % (k["address"], k["name"], age))
+        lines.append("Once their reports are accepted, close them: " +
+                     "; ".join("hc kill %s; hc rm %s" % (k["address"], k["address"]) for k in c) + ".")
+        lines.append('A child kept on purpose (another review round) is held instead: hc label <t> herdr.hold="<reason>".')
+    waiting = [k for k in kids if k["limit"] and not k["hold"]]
+    if waiting:
+        lines.append("Waiting for a usage limit (if no note says one continued after its reset, send it one follow-up): " +
+                     ", ".join("%s (resets %s)" % (k["address"], k["limit"]) for k in waiting) + ".")
+    if stop:
+        lines.append("Stopped on an API error (hc read them first; the reason is a label set by the helper): " +
+                     ", ".join('%s ("%s")' % (k["address"], k["stopped"]) for k in stop) + ".")
+    if shells:
+        lines.append("Helpers that came back as a shell after a restart, with no agent running there (hc read them, then relaunch or close them): " +
+                     ", ".join(k["address"] for k in shells) + ".")
     held = [k for k in kids if k["hold"]]
     if held:
-        lines.append("Held: " + ", ".join("%s (%s)" % (k["address"], k["hold"]) for k in held) + ".")
+        lines.append("Held: " + ", ".join('%s ("%s")' % (k["address"], k["hold"]) for k in held) + ".")
     return "\n".join(lines)
 
 
@@ -87,16 +161,22 @@ if "--parent" in args:
 if not PARENT:
     sys.exit("herdr-children: HC_TERMINAL_ID is not set (not running inside Herdr)")
 kids = children(PARENT)
+if kids is None:
+    if "--json" in args:
+        print(json.dumps({"parent": PARENT, "error": "hc ls failed"}))
+    print("herdr-children: hc ls failed: the helpers cannot be listed", file=sys.stderr)
+    sys.exit(1)
 if "--json" in args:
     print(json.dumps({"parent": PARENT, "children": kids, "closable": [k["address"] for k in closable(kids)],
-                      "reminder": reminder(kids)}))
+                      "attention": attention(kids), "reminder": reminder(kids)}))
 elif "--remind" in args:
     r = reminder(kids)
     if r:
         print(r)
 else:
     for k in kids:
-        print("%-6s %-26s %-8s %5s min  %s" % (k["address"], k["name"], k["status"],
-                                              "-" if k["minutes"] is None else k["minutes"], k["hold"]))
+        print("%-6s %-26s %-8s %5s min  %-20s %s" % (k["address"], k["name"], k["status"],
+                                                    "-" if k["minutes"] is None else k["minutes"],
+                                                    k["model"] or "-", why_open(k)))
     if not kids:
         print("(no live children)")

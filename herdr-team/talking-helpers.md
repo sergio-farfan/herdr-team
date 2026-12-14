@@ -1,4 +1,4 @@
-# Codex and OpenCode helpers that talk (herdr-team, version 2)
+# Codex and OpenCode helpers that talk (herdr-team, version 2.4)
 
 Read by the herdr-team skill when the user chose Codex or OpenCode helpers
 (A3 question 8) or a task needs one. `<RUNS>` is the results folder from the
@@ -36,18 +36,27 @@ prefix_rule(
    an hc terminal and reaches only that terminal's parent, siblings and
    children.
 3. Launch a Codex helper that cannot write to the project, only to its own
-   folder `D` under the results folder (a fresh folder per helper). Codex and
+   folder `D` under the results folder (a fresh folder per helper; a name
+   used before keeps its folder, so the launch moves an old `report.json`
+   aside: only `report.json` ends a wait or a follow-up). Codex and
    OpenCode do not read CLAUDE.md, so their prompt carries the rules:
    BRIEF = COMMON from A5 (with the hard limits filled in) + READ_ONLY for a
-   read-only role + the role part + the task + MESSAGING.
+   read-only role + the role part + the task + MESSAGING. It holds double
+   quotes, backticks and `$` signs, so it goes to a file through a quoted
+   heredoc, never inline in double quotes (`<RUNS>` as an absolute path):
 
 ```sh
 D="<RUNS>/<name>"; mkdir -p "$D" &&
-hc run --bg --json --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
+{ [ ! -e "$D/report.json" ] || mv "$D/report.json" "$D/report.$(date +%Y%m%d-%H%M%S).json"; } &&
+cat > "$D/BRIEF.md" <<'EOF'
+<BRIEF>
+EOF
+[ -s "$D/BRIEF.md" ] &&
+hc run --bg --json --keep --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
   --label herdr.space="$SPACE" -- codex --no-daemon -s workspace-write -a never -C "$D" \
   -c model_reasoning_effort=high -c sandbox_workspace_write.exclude_tmpdir_env_var=true \
   -c sandbox_workspace_write.exclude_slash_tmp=true -c 'sandbox_workspace_write.writable_roots=[]' \
-  "BRIEF"
+  "$(cat "$D/BRIEF.md")"
 ```
 
    MESSAGING, appended to the task: "hc send does not work in your sandbox.
@@ -63,9 +72,10 @@ hc run --bg --json --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
 4. Codex reports an agent status, so `hc wait --children all` works. A Codex
    reviewer usually cannot run the project's tests (they write caches into the
    project, which its sandbox refuses), so expect a review based on reading the
-   code. For a
-   follow-up, move `$D/report.json` aside first:
-   `mv "$D/report.json" "$D/report.$(date +%s).json"`, then `hc send`.
+   code: run the lints and tests yourself before the launch and name their
+   output files in the brief. For a follow-up:
+   `~/.claude/skills/herdr-team/herdr-followup --runs <RUNS> <name> "<text>"`
+   moves `$D/report.json` aside first, so the next wait sees the new one.
 5. Smoke test: one Codex helper that sends "hello" to its parent and writes
    `report.json`. Expect a tagged `<hc from=...>` message.
 
@@ -119,23 +129,31 @@ task. You talk only with <MSG> <to> '<text>'. Never change git state.
    the `hc` deny becomes a guard against mistakes, not a boundary (an
    interpreter can still reach hc). Its edit tool stays limited to the
    results folder; a shell command is not.
-2. Launch (BRIEF as in C2 step 3):
+2. Launch (BRIEF as in C2 step 3, written to a file the same way):
 
 ```sh
 D="<RUNS>/<name>"; mkdir -p "$D" &&
-hc run --bg --json --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
+{ [ ! -e "$D/report.json" ] || mv "$D/report.json" "$D/report.$(date +%Y%m%d-%H%M%S).json"; } &&
+cat > "$D/BRIEF.md" <<'EOF'
+<BRIEF>
+EOF
+[ -s "$D/BRIEF.md" ] &&
+hc run --bg --json --keep --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
   --label herdr.space="$SPACE" -- opencode mini --standalone -m "<provider/model>" \
-  --agent herdr-helper --prompt "BRIEF"
+  --agent herdr-helper --prompt "$(cat "$D/BRIEF.md")"
 ```
+
+   `-m` takes `provider/model` (`opencode mini --help`, OpenCode 2.4.6): a
+   playbook's `effort` for an OpenCode role is not applied (SKILL.md B0).
 
 3. Waiting: OpenCode reports no agent status, so `hc wait --children all`
    cannot tell when it is done, and a helper waiting on an `ask` shows no
    `blocked` status either: if it goes quiet, read its pane ("Permission
    required"). Its report arrives as a message: wait with
-   `hc wait --children any --timeout 100`, then check that `$D/report.json` is
-   valid JSON with a status. hc prints no `<hc from>` tag for it, so `herdr-msg`
+   `~/.claude/skills/herdr-team/herdr-wait-all --runs <RUNS>`, which counts it
+   as done once `$D/report.json` is valid JSON with a status. hc prints no `<hc from>` tag for it, so `herdr-msg`
    starts its messages with `[agent message from <tN> <name> via herdr-msg]`.
-4. Follow-up: move `$D/report.json` aside, then `hc send` (as in C2).
+4. Follow-up: `herdr-followup --runs <RUNS> <name> "<text>"` (as in C2).
 5. Smoke test: one OpenCode helper sends "hello" to its parent; expect the
    attribution line, and `report.json` in `D`.
 6. Limit: every OpenCode helper's edit tool may write anywhere under
@@ -161,3 +179,9 @@ a delegated task with its review, and an adversarial review with Claude, Codex
 and OpenCode reviewers. The OpenCode reviewer stalled on the "ask" rule at its
 first `grep`; the read-only allow list above fixed that, and the same command
 then ran without asking. Not run as printed: the upgrade from version 1.
+
+Changed after that run (2.4, 13 December 2026): the brief goes to a file through a
+quoted heredoc and the launch passes `"$(cat "$D/BRIEF.md")"`, because COMMON holds
+double quotes that break an inline double-quoted brief (found by an end-to-end
+run of the text). A shell test showed the brief reaching the program unchanged;
+a live Codex or OpenCode launch in this form has not been run.

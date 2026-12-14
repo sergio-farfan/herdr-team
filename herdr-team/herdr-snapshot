@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# ==============================================================================
+#  Title        : herdr-snapshot
+#  File         : herdr-team/herdr-snapshot
+#  Description  : Prints a snapshot of a git work tree's uncommitted state, one line per changed path, for the diff gate around a helper
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-14
+#  Updated      : 2026-12-14
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9  |  git
+# ==============================================================================
+# Usage: herdr-snapshot [DIR]      (DIR: any folder inside the work tree; default the current one)
+#   Record it before a helper starts and compare after its report:
+#     herdr-snapshot "<repo root>" > "<RUNS>/<name>.before"
+#     herdr-snapshot "<repo root>" | diff "<RUNS>/<name>.before" -
+#   A read-only helper: no difference. Any helper: every changed line names a path in its scope.
+# Output: a HEAD line, then one line per path git reports as changed, untracked or deleted
+# (each file inside an untracked folder on its own line), sorted, tab-separated:
+#   <XY status> <index entries as mode/blob/stage, or -> <the file on disk: "<sha256>:<permission bits>",
+#   "missing", "dir" or "link:<target>"> <path as JSON>
+# Staged and unstaged changes, mode changes (staged or on disk), edits inside untracked folders, new
+# files and deletions all change the output. Not covered: files git ignores, and paths outside this work tree.
+# Exit: 0 printed; 2 not a git work tree, or git failed (no snapshot, so the gate fails).
+import hashlib, json, os, subprocess, sys
+
+
+def git(args, cwd):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.decode("utf-8", "replace").strip() or "git %s failed" % args[0])
+    return r.stdout
+
+
+def disk(path):
+    if os.path.islink(path):
+        return "link:" + os.readlink(path)
+    if not os.path.exists(path):
+        return "missing"
+    if os.path.isdir(path):  # a nested repository or submodule: its own state is not followed
+        return "dir"
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 16), b""):
+            h.update(block)
+    # the permission bits too: a mode change on a file that is already changed keeps its bytes
+    return "%s:%o" % (h.hexdigest(), os.stat(path).st_mode & 0o777)
+
+
+def main():
+    where = sys.argv[1] if len(sys.argv) > 1 else "."
+    if len(sys.argv) > 2 or where in ("-h", "--help"):
+        print("usage: herdr-snapshot [DIR]", file=sys.stderr)
+        return 2
+    try:
+        root = git(["rev-parse", "--show-toplevel"], where).decode().strip()
+        head = subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=root,
+                              capture_output=True, timeout=60).stdout.decode().strip() or "none"
+        status = git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], root)
+        entries = []
+        for item in status.split(b"\0"):
+            if len(item) > 3:
+                entries.append((item[:2].decode(), item[3:].decode("utf-8", "surrogateescape")))
+        index = {}
+        if entries:
+            out = git(["ls-files", "-s", "-z", "--"] + [p for _, p in entries], root)
+            for item in out.split(b"\0"):
+                if b"\t" in item:
+                    meta, p = item.split(b"\t", 1)
+                    key = p.decode("utf-8", "surrogateescape")
+                    # mode, blob and stage: a staged mode change (100644 to 100755) keeps the blob
+                    entry = "/".join(meta.decode().split())
+                    index[key] = index[key] + "," + entry if key in index else entry
+    except (OSError, subprocess.SubprocessError, RuntimeError, IndexError) as e:
+        print("herdr-snapshot: %s" % e, file=sys.stderr)
+        return 2
+    lines = ["HEAD\t%s" % head]
+    for xy, p in sorted(entries, key=lambda e: e[1]):
+        lines.append("%s\t%s\t%s\t%s" % (xy, index.get(p, "-"), disk(os.path.join(root, p)),
+                                          json.dumps(p, ensure_ascii=True)))
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

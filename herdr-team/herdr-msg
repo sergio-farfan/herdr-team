@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-msg
 #  Description  : Lets sandboxed helpers (Codex, OpenCode) message their parent, peers and children through herdr-core
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 2.0.0
+#  Version      : 2.0.1
 #  Created      : 2026-11-24
-#  Updated      : 2026-12-05
+#  Updated      : 2026-12-14
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -39,7 +39,9 @@ import re
 import subprocess
 import sys
 
-AGENTS = {"claude-code", "claude", "codex", "opencode", "pi"}
+# hc names a helper started through the OSC 7577 resume wrappers codex-resumable or
+# opencode-resumable by the wrapper until the agent takes over (seen with hc 0.1.23)
+AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
 MAX = 4000
 
 

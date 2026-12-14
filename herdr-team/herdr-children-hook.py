@@ -4,19 +4,21 @@
 #  File         : herdr-team/herdr-children-hook.py
 #  Description  : Claude Code UserPromptSubmit and Stop hook that reminds a Herdr parent to close finished helpers
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-05
-#  Updated      : 2026-12-05
+#  Updated      : 2026-12-14
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
 # ==============================================================================
 # Claude Code hook for UserPromptSubmit and Stop: reminds a Herdr parent to close
-# helpers that are done and not held. Reads only; never kills.
+# helpers that are done and not held, and names helpers that need it (stopped on an API error,
+# or came back as a shell after a restart). Reads only; never kills.
 # UserPromptSubmit: the list is added as context with the prompt (no extra turn; a
 #   helper's report arriving while the parent is idle is a prompt too).
 # Stop: hookSpecificOutput.additionalContext lets the conversation continue for one more
-#   turn, so it is given at most once per helper (address@status_ms), never when
+#   turn, so it is given at most once per helper and state (address@status_ms, for every helper
+#   herdr-children names under "attention"), never when
 #   stop_hook_active. Docs: https://code.claude.com/docs/en/hooks (checked 5 December 2026).
 # Any failure exits 0 silently. Does nothing outside Herdr or with no helper to close.
 import json, os, re, subprocess, sys, tempfile, time
@@ -41,7 +43,8 @@ def main():
     if name != "Stop":
         return
     kids = {k["address"]: k for k in data.get("children", [])}
-    keys = {"%s@%s" % (a, kids.get(a, {}).get("status_ms")) for a in data.get("closable", [])}
+    keys = {"%s@%s" % (a, kids.get(a, {}).get("status_ms"))
+            for a in data.get("attention", data.get("closable", []))}
     state_dir = os.path.expanduser("~/.local/state/herdr-team")
     os.makedirs(state_dir, exist_ok=True)
     for old in os.listdir(state_dir):  # prune after 7 days

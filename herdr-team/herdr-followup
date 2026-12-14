@@ -1,0 +1,86 @@
+#!/bin/bash
+# ==============================================================================
+#  Title        : herdr-followup
+#  File         : herdr-team/herdr-followup
+#  Description  : Sends a follow-up to one of this terminal's helpers once it has finished its turn, moving a talking helper's old report aside first
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-12
+#  Updated      : 2026-12-14
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : bash  |  Python >= 3.9  |  hc (herdr-core)
+# ==============================================================================
+# Usage: herdr-followup [--runs DIR] <helper: tN, full name or the name without the $HC_TERMINAL_ID- prefix> "<text>"
+#   --runs DIR  the results folder: DIR/<name>/report.json (a talking Codex or OpenCode helper's
+#               report) is moved aside as report.<time>.json, so the next wait sees the new one
+#               ($HERDR_RUNS also works)
+# Exit: 0 sent; 1 refused or failed (not a live helper of this terminal; it runs no agent, for
+#       example a kept helper that came back as a shell after a restart: hc read it, then relaunch
+#       or close it; blocked on a prompt: hc read it and ask the user; or hc send failed: the old
+#       report is put back, and the follow-up may still have arrived, so hc read it before sending
+#       again); 2 usage; 3 still working, or a helper that reports no status (OpenCode) has no
+#       DIR/<name>/report.json with a status yet: wait for its report, then send.
+# Why these checks: hc send types the text and presses Enter in whatever runs there, so it goes
+# only to an agent program that has finished its turn. hc send --if idle refuses a helper that
+# has finished ("done, not idle", hc 0.1.23), so the status is read here instead.
+# Ported from the author's private launcher kit (version 1.0.0, 24 November 2026).
+# HERDR_HC names the hc command (tests use a stub).
+set -euo pipefail
+
+HC="${HERDR_HC:-hc}"; RUNS="${HERDR_RUNS:-}"
+usage() { sed -n '/^# Usage:/,/^# Exit:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+if [ "${1:-}" = "--runs" ]; then [ $# -ge 2 ] || usage; RUNS="$2"; shift 2; fi
+[ $# -eq 2 ] && [ -n "$2" ] || usage
+[ -n "${HC_TERMINAL_ID:-}" ] || { echo "herdr-followup: HC_TERMINAL_ID is not set (not running inside Herdr)" >&2; exit 2; }
+# the agent programs hc names (herdr-msg and herdr-wait-all use the same list)
+INFO=$("$HC" ls --json | python3 -I -c '
+import json, sys
+AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
+me, to = sys.argv[1], sys.argv[2]
+for t in json.load(sys.stdin).get("terminals", []):
+    if t.get("state") == "live" and (t["address"] == to or t.get("name") in (to, me + "-" + to)):
+        if t.get("parent") != me:
+            print("ERR %s is not a helper of %s" % (to, me)); sys.exit()
+        if t.get("agent") not in AGENTS:
+            print("ERR %s (%s) runs no agent (%s): a kept helper can come back as a shell after a restart; "
+                  "hc read %s, then relaunch it or close it" % (t.get("name") or to, t["address"],
+                                                                t.get("agent") or "unknown program", t["address"]))
+            sys.exit()
+        print("OK", t["address"], t.get("name") or "-", t.get("status") or "-"); sys.exit()
+print("ERR no live terminal named %s" % to)
+' "$HC_TERMINAL_ID" "$1") || INFO="ERR hc ls failed"
+case "$INFO" in OK\ *) ;; *) echo "herdr-followup: ${INFO#ERR }" >&2; exit 1 ;; esac
+read -r _ ADDR NAME STATUS <<< "$INFO"
+case "$STATUS" in
+  working) echo "herdr-followup: $NAME is still working; wait for its report (herdr-wait-all), then send" >&2; exit 3 ;;
+  blocked) echo "herdr-followup: $NAME is blocked on a prompt: hc read $ADDR and ask the user" >&2; exit 1 ;;
+esac
+D=""; [ -z "$RUNS" ] || D="$RUNS/${NAME#"$HC_TERMINAL_ID"-}"
+if [ "$STATUS" = "-" ]; then
+  # an agent that reports no status (OpenCode): its turn has ended only once report.json has a status
+  if [ -z "$D" ] || ! python3 -I -c '
+import json, sys
+try:
+    sys.exit(0 if str(json.load(open(sys.argv[1])).get("status", "")).lower() in ("done", "stuck", "blocked") else 1)
+except (OSError, ValueError, AttributeError):
+    sys.exit(1)
+' "$D/report.json"; then
+    echo "herdr-followup: $NAME reports no status and has no report.json with a status${D:+ in $D}: wait for it (herdr-wait-all --runs <RUNS>) or hc read $ADDR, then send" >&2
+    exit 3
+  fi
+fi
+OLD=""
+if [ -n "$D" ]; then
+  if [ -f "$D/report.json" ]; then
+    OLD="$D/report.$(date +%Y%m%d-%H%M%S).json"
+    [ ! -e "$OLD" ] || OLD="$D/report.$(date +%Y%m%d-%H%M%S)-$$.json"
+    mv "$D/report.json" "$OLD"
+  fi
+fi
+if ! "$HC" send -- "$ADDR" "$2"; then
+  # the helper did not get the follow-up: put its last report back so the next wait still sees it
+  [ -z "$OLD" ] || mv -n "$OLD" "$D/report.json"
+  echo "herdr-followup: hc send failed, but the follow-up may still have reached $NAME: hc read $ADDR before sending again (its last report is back in place, so a wait may count it as done)" >&2
+  exit 1
+fi

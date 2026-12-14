@@ -1,0 +1,242 @@
+#!/bin/bash
+# ==============================================================================
+#  Title        : herdr-wait-all
+#  File         : herdr-team/herdr-wait-all
+#  Description  : Waits on this terminal's Herdr helpers in short slices within one shell call, then lists each one and what to do next
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-12
+#  Updated      : 2026-12-14
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : bash  |  Python >= 3.9  |  hc (herdr-core)
+# ==============================================================================
+# Usage:
+#   herdr-wait-all [--budget SECONDS] [--slice SECONDS] [--agents-only] [--runs DIR] [--skip LIST]
+#     --budget       total time to wait in this call (default 100, under a 120 s shell-call limit)
+#     --slice        length of each hc wait (default 25)
+#     --agents-only  ignore plain-program children (a dev server, a watcher, a kept shell)
+#     --runs DIR     the results folder: a talking helper that reports no status (OpenCode)
+#                    counts as done once DIR/<name>/report.json has a status ($HERDR_RUNS also works)
+#     --skip LIST    helpers you have already read and handled (addresses or names, comma-separated):
+#                    listed, but they neither stop the wait nor keep it going
+# Exit: 0 no helper is working (or there are none): read the reports and result files;
+#       3 still working: run it again; 4 a helper needs you: blocked on a prompt, in error, or a
+#       kept helper that came back as a shell after a restart: hc read it and ask the user
+#       (wins over 3: it stops the wait at once, others may still be working; --skip it once
+#       read). A helper in error that waits for a usage limit (label herdr-team.limit) is listed
+#       as waiting, not as needing you. 1 hc wait or hc ls failed (the error is printed): no
+#       verdict, except that a helper the wait saw blocked still gives 4; 2 usage.
+# A message arriving ends the call at once (exit 0 or 3), so it can come in as this
+# session's next input: hc delivers it only after the tool call ends (hc --skill).
+# Each line shows the helper's model and why it is still open (held, waiting for a
+# usage limit, stopped on an API error), from herdr-children; under OPEN HELPERS follow
+# the close lines for helpers that are done and not held, and the ones that need the parent.
+# Ported from the author's private launcher kit (version 1.4.0, used since 9 November 2026).
+# HERDR_HC names the hc command (tests use a stub).
+set -euo pipefail
+
+HC="${HERDR_HC:-hc}"; BUDGET=100; SLICE=25; AGENTS_ONLY=0; RUNS="${HERDR_RUNS:-}"; SKIP=""
+usage() { sed -n '/^# Usage:/,/^# Exit:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --budget) [ $# -ge 2 ] || usage; BUDGET="$2"; shift 2 ;;
+    --slice) [ $# -ge 2 ] || usage; SLICE="$2"; shift 2 ;;
+    --runs) [ $# -ge 2 ] || usage; RUNS="$2"; shift 2 ;;
+    --skip) [ $# -ge 2 ] || usage; SKIP="$SKIP,$2"; shift 2 ;;
+    --agents-only) AGENTS_ONLY=1; shift ;;
+    *) usage ;;
+  esac
+done
+case "$BUDGET" in ''|*[!0-9]*) echo "herdr-wait-all: --budget takes whole seconds" >&2; exit 2 ;; esac
+case "$SLICE" in ''|0|*[!0-9]*) echo "herdr-wait-all: --slice takes whole seconds above 0" >&2; exit 2 ;; esac
+[ -n "${HC_TERMINAL_ID:-}" ] || { echo "herdr-wait-all: HC_TERMINAL_ID is not set (not running inside Herdr)" >&2; exit 2; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+export HC AGENTS_ONLY RUNS HERE SKIP
+export HERDR_HC="$HC"
+
+# Shared by both Python parts: which helpers are agents, which are skipped, which need the
+# parent, and has a status-less one reported?
+COMMON='
+import json, os, subprocess, sys
+HC, ME, RUNS = os.environ["HC"], os.environ["HC_TERMINAL_ID"], os.environ.get("RUNS", "")
+AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
+SKIP = {s for s in os.environ.get("SKIP", "").split(",") if s}
+def short(name):
+    return name[len(ME) + 1:] if name.startswith(ME + "-") else name
+def skipped(addr, name):
+    return bool(SKIP & {addr, name or "", short(name or "")})
+def reported(name):
+    # only report.json, the one file herdr-followup moves aside before a new turn
+    if not RUNS:
+        return False
+    try:
+        with open(os.path.join(RUNS, short(name), "report.json")) as fh:
+            return str(json.load(fh).get("status", "")).lower() in ("done", "stuck", "blocked")
+    except (OSError, ValueError, AttributeError):
+        return False
+def ls():
+    """The terminals, or None when hc ls fails (never read a failure as no helpers)."""
+    try:
+        r = subprocess.run([HC, "ls", "--json"], capture_output=True, text=True, timeout=20)
+        if r.returncode != 0:
+            return None
+        return json.loads(r.stdout).get("terminals", [])
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+def labels(addr):
+    try:
+        r = subprocess.run([HC, "get", addr, "--json"], capture_output=True, text=True, timeout=10)
+        return json.loads(r.stdout).get("labels") or {} if r.returncode == 0 else {}
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return {}
+def came_back_as_shell(t):
+    # a live child that runs no agent and that the helper hook once labelled with its model:
+    # a kept Claude helper recovered without its resume hook (hc --skill: "starts a shell otherwise")
+    return (t.get("state") == "live" and not t.get("status") and t.get("agent")
+            and t.get("agent") not in AGENTS and bool(labels(t["address"]).get("herdr-team.model")))
+'
+
+ERRF=$(mktemp "${TMPDIR:-/tmp}/herdr-wait-all.XXXXXX")
+trap 'rm -f "$ERRF"' EXIT
+START=$(date +%s)
+STATE="working"
+FIRST=1
+while :; do
+  NOW=$(date +%s)
+  LEFT=$(( BUDGET - (NOW - START) ))
+  # always check at least once, even when the budget is spent before the first check
+  [ "$LEFT" -gt 0 ] || [ "$FIRST" = 1 ] || break
+  FIRST=0
+  T=$(( LEFT < 1 ? 1 : (LEFT < SLICE ? LEFT : SLICE) ))
+  R=$("$HC" wait --children all --timeout "$T" --json 2>"$ERRF") || true
+  STATE=$(printf '%s' "$R" | HC_ERR="$(cat "$ERRF")" python3 -I -c "$COMMON"'
+info = {t["address"]: t for t in (ls() or [])}
+try:
+    d = json.load(sys.stdin)
+except ValueError:
+    d = None
+if not isinstance(d, dict) or "error" in d or not isinstance(d.get("children"), list):
+    # hc answers a failure with an error object ({"error": {...}}) on stderr: never read it as "no helpers"
+    e = d.get("error") if isinstance(d, dict) else None
+    if e is None:
+        err = os.environ.get("HC_ERR", "").strip()
+        try:
+            e = json.loads(err).get("error") or err
+        except (ValueError, AttributeError):
+            e = err[-300:]
+    print("herdr-wait-all: hc wait failed: %s" % (json.dumps(e) if isinstance(e, dict) else (e or "no list of helpers in its answer")), file=sys.stderr)
+    print("error"); sys.exit()
+kids = []
+for c in d["children"]:
+    a = c.get("address") or c.get("terminal") or ""
+    t = info.get(a, {})
+    if not skipped(a, t.get("name")):
+        kids.append((a, c, t))
+def busy(c, t):
+    if c.get("status") == "working":
+        return True
+    if c.get("status") is None and not c.get("ended"):
+        if t.get("agent") in AGENTS:
+            return not reported(t.get("name") or "")
+        return os.environ.get("AGENTS_ONLY") != "1" and not came_back_as_shell(t)
+    return False
+needs = [a for a, c, t in kids
+         if c.get("status") == "blocked"
+         or (c.get("status") == "error" and not labels(a).get("herdr-team.limit"))
+         or (c.get("status") is None and not c.get("ended") and t and came_back_as_shell(t))]
+if needs:
+    print("needs " + " ".join(needs))
+elif d.get("reason") == "message":
+    print("message")  # end the call so the message is delivered (hc --skill: one wait per tool call)
+else:
+    print("working" if any(busy(c, t) for a, c, t in kids) else "idle")
+')
+  [ "$STATE" = "working" ] || break
+  # hc wait returns at once when nothing it can see is working (a status-less helper): do not spin
+  [ $(( $(date +%s) - NOW )) -ge 1 ] || sleep 1
+done
+
+export STATE
+rm -f "$ERRF"
+exec python3 -I -c "$COMMON"'
+def why_open(k, shell=False):
+    if shell or k.get("shell"):
+        return "came back as a shell (no agent runs there): hc read it, then relaunch or close it"
+    # label values come cleaned from herdr-children; they can be set by the helper itself
+    if k.get("hold"):
+        return "held: \"%s\" (label set by the helper or its parent)" % k["hold"]
+    if k.get("limit"):
+        return "waiting for the usage limit (resets %s)" % k["limit"]
+    if k.get("stopped") and k.get("status") != "working":
+        return "stopped on an API error: \"%s\" (label set by the helper)" % k["stopped"]
+    return ""
+try:
+    r = subprocess.run([os.path.join(os.environ["HERE"], "herdr-children"), "--json"],
+                       capture_output=True, text=True, timeout=30)
+    hcj = json.loads(r.stdout)
+except (OSError, subprocess.SubprocessError, ValueError):
+    hcj = {}
+info = {k["address"]: k for k in hcj.get("children", [])}
+state = os.environ["STATE"].split()
+seen_needs = state[1:] if state[:1] == ["needs"] else []
+all_terms = ls()
+if all_terms is None:
+    if seen_needs:
+        print("BLOCKED: %s need attention: hc read <t>, then ask the user (never hc send --force)" % " ".join(seen_needs))
+        print("herdr-wait-all: hc ls failed, so the other helpers are not listed", file=sys.stderr)
+        sys.exit(4)
+    print("herdr-wait-all: hc ls failed: the helpers cannot be listed, so there is no verdict; check hc, then run it again", file=sys.stderr)
+    sys.exit(1)
+kids = [t for t in all_terms if t.get("parent") == ME]
+needs, programs, skips, busy = list(seen_needs), [], [], 0
+for t in kids:
+    k = info.get(t["address"], {})
+    st = t.get("status")
+    if not st and t.get("state") == "live" and t.get("agent") in AGENTS:
+        st = "reported" if reported(t.get("name") or "") else "working"
+    st = st or ("running" if t.get("state") == "live" else "-")
+    shell = bool(k.get("shell") or (st == "running" and came_back_as_shell(t)))
+    note = why_open(k, shell)
+    if skipped(t["address"], t.get("name")):
+        skips.append(t["address"])
+        note = ("skipped; " + note) if note else "skipped"
+    elif shell:
+        if t["address"] not in needs:
+            needs.append(t["address"])
+    elif st == "blocked" or (st != "working" and not k.get("limit") and (st == "error" or k.get("stopped"))):
+        # the stopped label counts even when hc shows the helper idle or done
+        if t["address"] not in needs:
+            needs.append(t["address"])
+    elif st == "working" or (st == "running" and os.environ.get("AGENTS_ONLY") != "1"):
+        busy += 1
+        if st == "running":
+            programs.append("%s %s" % (t["address"], t.get("name") or "-"))
+    print("%-6s %-26s %-8s %-20s %s" % (t["address"], t.get("name") or "-", st, k.get("model") or "-", note))
+if not kids:
+    print("(no helpers)")
+rem = hcj.get("reminder") or ""
+def close_lines():
+    if rem:
+        print("\nOPEN HELPERS:\n" + rem)
+if state[:1] == ["error"]:
+    print("herdr-wait-all: no verdict, because hc wait failed (above); check hc, then run it again", file=sys.stderr)
+    sys.exit(1)
+if needs:
+    print("BLOCKED: %s need attention: hc read <t>, then ask the user (never hc send --force); once read, --skip <t> lets the wait go on for the others" % " ".join(needs))
+    if busy:
+        print("(other helpers are still working: %d)" % busy)
+    close_lines(); sys.exit(4)
+if state[:1] == ["message"]:
+    print("A MESSAGE ARRIVED: it comes in as your next input once this call ends; read it first.")
+    if busy:
+        print("A report can arrive a moment before its helper shows done: after reading it, run herdr-wait-all again.")
+if busy or state[:1] == ["working"]:  # the listing can see work the wait did not (never ALL IDLE beside a working helper)
+    if programs:
+        print("STILL WORKING: run herdr-wait-all again (plain programs still running: %s; --agents-only ignores them)" % ", ".join(programs))
+    else:
+        print("STILL WORKING: run herdr-wait-all again")
+    close_lines(); sys.exit(3)
+print("ALL IDLE: read the reports and result files" + (" (skipped: %s)" % ", ".join(skips) if skips else ""))
+close_lines()
+'
