@@ -4,7 +4,7 @@
 #  File         : herdr-team/herdr-wait-all
 #  Description  : Waits on this terminal's Herdr helpers in short slices within one shell call, then lists each one and what to do next
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.3.0
 #  Created      : 2026-12-12
 #  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
@@ -17,14 +17,19 @@
 #     --slice        length of each hc wait (default 25)
 #     --agents-only  ignore plain-program children (a dev server, a watcher, a kept shell)
 #     --runs DIR     the results folder: a talking helper that reports no status (OpenCode)
-#                    counts as done once DIR/<name>/report.json has a status ($HERDR_RUNS also works)
+#                    counts as done once DIR/<name>/report.json or DIR/<name>/<terminal id>.report.json
+#                    (any *.report.json) has a status. Without --runs the folder is $HERDR_RUNS,
+#                    else the "Results folder:" line of ~/.claude/skills/herdr-team/profile.md
+#                    ($HERDR_TEAM_PROFILE names another profile file), else $TMPDIR/herdr-team-runs
+#                    (/tmp when TMPDIR is unset), the same rule as herdr-launch
 #     --skip LIST    helpers you have already read and handled (addresses or names, comma-separated):
 #                    listed, but they neither stop the wait nor keep it going
 # Exit: 0 no helper is working (or there are none): read the reports and result files;
 #       3 still working: run it again; 4 a helper needs you: blocked on a prompt, in error, or a
-#       kept helper that came back as a shell after a restart: hc read it and ask the user
-#       (wins over 3: it stops the wait at once, others may still be working; --skip it once
-#       read). A helper in error that waits for a usage limit (label herdr-team.limit) is listed
+#       kept helper that came back as a shell after a restart, or a helper that reports no status
+#       (OpenCode) while no results folder is known, so its report cannot be seen: hc read it and
+#       ask the user, or pass --runs (wins over 3: it stops the wait at once, others may still be
+#       working; --skip it once read). A helper in error that waits for a usage limit (label herdr-team.limit) is listed
 #       as waiting, not as needing you. 1 hc wait or hc ls failed (the error is printed): no
 #       verdict, except that a helper the wait saw blocked still gives 4; 2 usage.
 # A message arriving ends the call at once (exit 0 or 3), so it can come in as this
@@ -36,7 +41,7 @@
 # HERDR_HC names the hc command (tests use a stub).
 set -euo pipefail
 
-HC="${HERDR_HC:-hc}"; BUDGET=100; SLICE=25; AGENTS_ONLY=0; RUNS="${HERDR_RUNS:-}"; SKIP=""
+HC="${HERDR_HC:-hc}"; BUDGET=100; SLICE=25; AGENTS_ONLY=0; RUNS=""; SKIP=""
 usage() { sed -n '/^# Usage:/,/^# Exit:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -51,6 +56,35 @@ done
 case "$BUDGET" in ''|*[!0-9]*) echo "herdr-wait-all: --budget takes whole seconds" >&2; exit 2 ;; esac
 case "$SLICE" in ''|0|*[!0-9]*) echo "herdr-wait-all: --slice takes whole seconds above 0" >&2; exit 2 ;; esac
 [ -n "${HC_TERMINAL_ID:-}" ] || { echo "herdr-wait-all: HC_TERMINAL_ID is not set (not running inside Herdr)" >&2; exit 2; }
+# the results folder when --runs does not name one: HERDR_RUNS, then the "Results folder:" line of the
+# profile (HERDR_TEAM_PROFILE names another profile file), then $TMPDIR/herdr-team-runs (/tmp when
+# TMPDIR is unset): the rule herdr-launch uses
+if [ -z "$RUNS" ]; then
+  RUNS=$(python3 -I -c '
+import os, re
+# BEGIN runs_folder (the same text in herdr-launch, herdr-wait-all and herdr-followup; a test compares them)
+def runs_folder():
+    v = os.environ.get("HERDR_RUNS")
+    if not v:
+        path = os.environ.get("HERDR_TEAM_PROFILE") or os.path.expanduser("~/.claude/skills/herdr-team/profile.md")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    m = re.match(r" *Results folder:[ \t]*(.*?)[ \t]*$", line.rstrip("\r\n"))
+                    if m:
+                        t = m.group(1).strip().strip("`").strip()
+                        if t and t.lower() not in ("none", "-", "n/a"):
+                            v = t
+                        break
+        except OSError:
+            pass
+    if not v:
+        v = os.path.join((os.environ.get("TMPDIR") or "/tmp").rstrip("/") or "/tmp", "herdr-team-runs")
+    return os.path.expanduser(v)
+# END runs_folder
+print(runs_folder())
+' 2>/dev/null) || RUNS=""
+fi
 # A results folder inside rex-team's files is refused (rex-team refuses Herdr's the same way).
 # realpath resolves links and ".." also for a folder that does not exist yet; macOS volumes
 # do not tell upper from lower case, so the comparison is in lower case.
@@ -75,7 +109,7 @@ export HERDR_HC="$HC"
 # Shared by both Python parts: which helpers are agents, which are skipped, which need the
 # parent, and has a status-less one reported?
 COMMON='
-import json, os, subprocess, sys
+import glob, json, os, subprocess, sys
 HC, ME, RUNS = os.environ["HC"], os.environ["HC_TERMINAL_ID"], os.environ.get("RUNS", "")
 AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
 SKIP = {s for s in os.environ.get("SKIP", "").split(",") if s}
@@ -84,14 +118,22 @@ def short(name):
 def skipped(addr, name):
     return bool(SKIP & {addr, name or "", short(name or "")})
 def reported(name):
-    # only report.json, the one file herdr-followup moves aside before a new turn
+    # report.json or <terminal id>.report.json (any *.report.json) with a status; herdr-followup moves
+    # both kinds aside before a new turn
     if not RUNS:
         return False
-    try:
-        with open(os.path.join(RUNS, short(name), "report.json")) as fh:
-            return str(json.load(fh).get("status", "")).lower() in ("done", "stuck", "blocked")
-    except (OSError, ValueError, AttributeError):
-        return False
+    d = os.path.join(RUNS, short(name))
+    for f in [os.path.join(d, "report.json")] + sorted(glob.glob(os.path.join(glob.escape(d), "*.report.json"))):
+        try:
+            with open(f) as fh:
+                if str(json.load(fh).get("status", "")).lower() in ("done", "stuck", "blocked"):
+                    return True
+        except (OSError, ValueError, AttributeError):
+            continue
+    return False
+def blind(t):
+    # an agent that reports no status (OpenCode) while no results folder is known: its report cannot be seen
+    return (not RUNS and t.get("state") == "live" and not t.get("status") and t.get("agent") in AGENTS)
 def ls():
     """The terminals, or None when hc ls fails (never read a failure as no helpers)."""
     try:
@@ -158,6 +200,7 @@ def busy(c, t):
             return not reported(t.get("name") or "")
         return os.environ.get("AGENTS_ONLY") != "1" and not came_back_as_shell(t)
     return False
+blinds = [a for a, c, t in kids if c.get("status") is None and not c.get("ended") and blind(t)]
 needs = [a for a, c, t in kids
          if c.get("status") == "blocked"
          or (c.get("status") == "error" and not labels(a).get("herdr-team.limit"))
@@ -166,10 +209,14 @@ if needs:
     print("needs " + " ".join(needs))
 elif d.get("reason") == "message":
     print("message")  # end the call so the message is delivered (hc --skill: one wait per tool call)
+elif blinds:
+    print("blind " + " ".join(blinds))  # no results folder: waiting would never see its report
 else:
     print("working" if any(busy(c, t) for a, c, t in kids) else "idle")
 ')
   [ "$STATE" = "working" ] || break
+  # no pointless sleep when the budget is spent
+  [ $(( BUDGET - ($(date +%s) - START) )) -gt 0 ] || break
   # hc wait returns at once when nothing it can see is working (a status-less helper): do not spin
   [ $(( $(date +%s) - NOW )) -ge 1 ] || sleep 1
 done
@@ -206,12 +253,12 @@ if all_terms is None:
     print("herdr-wait-all: hc ls failed: the helpers cannot be listed, so there is no verdict; check hc, then run it again", file=sys.stderr)
     sys.exit(1)
 kids = [t for t in all_terms if t.get("parent") == ME]
-needs, programs, skips, busy = list(seen_needs), [], [], 0
+needs, programs, skips, busy, blinds = list(seen_needs), [], [], 0, []
 for t in kids:
     k = info.get(t["address"], {})
     st = t.get("status")
     if not st and t.get("state") == "live" and t.get("agent") in AGENTS:
-        st = "reported" if reported(t.get("name") or "") else "working"
+        st = "reported" if reported(t.get("name") or "") else ("unknown" if blind(t) else "working")
     st = st or ("running" if t.get("state") == "live" else "-")
     shell = bool(k.get("shell") or (st == "running" and came_back_as_shell(t)))
     note = why_open(k, shell)
@@ -225,6 +272,8 @@ for t in kids:
         # the stopped label counts even when hc shows the helper idle or done
         if t["address"] not in needs:
             needs.append(t["address"])
+    elif st == "unknown":
+        blinds.append(t["address"])
     elif st == "working" or (st == "running" and os.environ.get("AGENTS_ONLY") != "1"):
         busy += 1
         if st == "running":
@@ -248,6 +297,13 @@ if state[:1] == ["message"]:
     print("A MESSAGE ARRIVED: it comes in as your next input once this call ends; read it first.")
     if busy:
         print("A report can arrive a moment before its helper shows done: after reading it, run herdr-wait-all again.")
+if blinds:
+    print("BLOCKED: %s report no status (OpenCode) and no results folder is known, so their reports cannot be seen: "
+          "pass --runs DIR, set HERDR_RUNS, or add a Results folder: line to profile.md; or hc read them and ask the user "
+          "(once read, --skip <t>)" % " ".join(blinds))
+    if busy:
+        print("(other helpers are still working: %d)" % busy)
+    close_lines(); sys.exit(4)
 if busy or state[:1] == ["working"]:  # the listing can see work the wait did not (never ALL IDLE beside a working helper)
     if programs:
         print("STILL WORKING: run herdr-wait-all again (plain programs still running: %s; --agents-only ignores them)" % ", ".join(programs))

@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+# ==============================================================================
+#  Title        : fake-hc-launch
+#  File         : tests/fake-hc-launch
+#  Description  : Test stand-in for hc and herdr-app, for herdr-launch (templates, run, ls, window layout)
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.1.0
+#  Created      : 2026-12-16
+#  Updated      : 2026-12-16
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
+# Used as the hc command ("fake-hc-launch") and as the herdr-app command ("fake-hc-launch --app").
+# Each call is appended to $FAKE_HC_LOG as one JSON array; herdr-app calls start with "app".
+# $FAKE_HC_DATA is a JSON file that the stub reads and writes back:
+#   "templates": [{"name": ..., "command": ...}]   hc templates --json
+#   "ls": {"terminals": [...]}                     hc ls --json
+#   "spaces": [...]                                herdr-app ls (a space: id, tabs: id, name, terminals: [{terminal}])
+#   "first_message": {"sent": false, "reason": ""} put into the reply of hc run for a template launch
+#   "run_exit": N                                  hc run exits N
+#   "app_ls_fail_after": N                         herdr-app ls fails (exit 1) from its (N+1)th call on
+# hc run puts the new terminal (address t1<n>) into the tab named by --label herdr.tab=, else into a
+# new unnamed tab; herdr-app do tab.rename names a tab.
+import json, os, sys
+
+args = sys.argv[1:]
+app = bool(args) and args[0] == "--app"
+if app:
+    args = args[1:]
+with open(os.environ["FAKE_HC_LOG"], "a") as f:
+    f.write(json.dumps((["app"] if app else []) + args) + "\n")
+path = os.environ["FAKE_HC_DATA"]
+with open(path) as f:
+    data = json.load(f)
+
+
+def save():
+    with open(path, "w") as fh:
+        json.dump(data, fh)
+
+
+cmd = args[0] if args else ""
+if app:
+    if cmd == "ls":
+        data["_app_ls"] = data.get("_app_ls", 0) + 1
+        save()
+        if "app_ls_fail_after" in data and data["_app_ls"] > data["app_ls_fail_after"]:
+            print("fake herdr-app ls failure", file=sys.stderr)
+            sys.exit(1)
+        print(json.dumps({"spaces": data.get("spaces", [])}))
+    elif cmd == "do" and args[1:2] == ["tab.rename"]:
+        tid, name = args[args.index("--id") + 1], args[args.index("--name") + 1]
+        for s in data.get("spaces", []):
+            for t in s["tabs"]:
+                if t["id"] == tid:
+                    t["name"] = name
+        save()
+    sys.exit(0)
+if cmd == "templates":
+    print(json.dumps({"templates": data.get("templates", [])}))
+elif cmd == "ls":
+    print(json.dumps(data.get("ls", {"terminals": []})))
+elif cmd == "run":
+    if data.get("run_exit"):
+        print("fake run failure", file=sys.stderr)
+        sys.exit(int(data["run_exit"]))
+    rest = args[1:]
+    argv = rest[rest.index("--") + 1:]
+    n = data.get("_n", 0) + 1
+    data["_n"] = n
+    addr = "t1%d" % n
+    tab = None
+    for i, w in enumerate(rest):
+        if w == "--label" and rest[i + 1].startswith("herdr.tab="):
+            tab = rest[i + 1].split("=", 1)[1]
+    for s in data.get("spaces", []):
+        if tab is None and any(x.get("terminal") == os.environ.get("HC_TERMINAL_ID") for t in s["tabs"] for x in t["terminals"]):
+            s["tabs"].append({"id": "tbnew%d" % n, "name": "", "terminals": [{"terminal": addr}]})
+        for t in s["tabs"]:
+            if t["id"] == tab:
+                t["terminals"].append({"terminal": addr})
+    reply = {"address": addr}
+    names = [t["name"] for t in data.get("templates", [])]
+    if argv and argv[0] in names and "first_message" in data:
+        reply["first_message"] = data["first_message"]
+    elif argv and argv[0] in names:
+        reply["first_message"] = {"sent": True}
+    save()
+    print(json.dumps(reply))
+sys.exit(0)

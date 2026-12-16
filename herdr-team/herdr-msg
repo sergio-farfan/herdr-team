@@ -1,12 +1,12 @@
-#!/usr/bin/env -S python3 -I
+#!/usr/bin/env python3
 # ==============================================================================
 #  Title        : herdr-msg
 #  File         : herdr-team/herdr-msg
 #  Description  : Lets sandboxed helpers (Codex, OpenCode) message their parent, peers and children through herdr-core
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 2.0.1
+#  Version      : 2.2.0
 #  Created      : 2026-11-24
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -24,25 +24,47 @@
 #   never taken from the environment, so a caller cannot claim another terminal's identity.
 # - It reaches only the sender's parent, its siblings (same parent) and its own children, and only
 #   terminals that run an agent program (never a shell).
-# - Control characters are stripped; a message may not start with ! or / (prompt mode switches), and no
-#   line may imitate an hc tag or the attribution line below.
+# - Control and invisible format characters (Unicode categories Cc and Cf: zero width, bidi marks, tag
+#   characters) are stripped, and U+2028/U+2029 count as line breaks; a message may not start with ! or /
+#   (prompt mode switches), and it may not contain an hc tag or the attribution line below anywhere
+#   (checked case-insensitively with runs of whitespace collapsed: "<hc", "</hc", "[agent message from").
 # - It sends with "hc send --" as the sender. hc prints no <hc from=...> tag for a sender that reports no
 #   agent status (OpenCode), so the message then starts with
 #   "[agent message from <tN> <name> via herdr-msg]".
+# - An hc that does not answer in time, or answers with something else than JSON, is a refusal (exit 1),
+#   never a traceback.
 # Needs: python3 and hc on PATH. Tested on macOS only: it uses "ps -o ppid=" and "ps -E". On Linux,
 # ps -E does not list the environment, so the scope is not passed and hc tags the sender from
-# HC_TERMINAL_ID alone (not tested). Install: chmod 755, then point your Codex rule or OpenCode agent at
-# its absolute path.
-import json
+# HC_TERMINAL_ID alone (not tested). On Windows the sender is found from a Toolhelp process snapshot
+# plus the MSYS (Git Bash) parent links (ported from the author's launcher kit 1.5.0; not tested here).
+# A parent counts only when it is older than its child, so a reused pid ends the walk (Windows keeps a
+# dead parent's pid in the child's entry; on macOS and Linux a child of a dead parent is re-parented,
+# so the ps walk needs no such check). Install: chmod 755, then point your Codex rule or OpenCode
+# agent at its absolute path (the shebang runs python3; run as a program, the script re-runs itself in
+# isolated mode, -I, before it imports anything else).
+# Runs outside the Codex sandbox through a prefix rule. It reads no environment variable to choose a
+# program: hc is the name "hc" looked up on PATH, ps is /bin/ps when that exists, else "ps" (the tests run a
+# patched copy with those two lines rewritten). The environment passed to hc send has every inherited HC_*
+# variable removed, then HC_TERMINAL_ID and the scope read from the sender's own process added; PATH and the
+# other variables still come from the caller.
 import os
+import sys
+
+if __name__ == "__main__" and not sys.flags.isolated and os.name != "nt":
+    # run isolated (no PYTHON* variables, no script-folder imports) without needing env -S in the shebang
+    os.execv(sys.executable, [sys.executable, "-I", os.path.abspath(__file__)] + sys.argv[1:])
+
+import json
 import re
 import subprocess
-import sys
+import unicodedata
 
 # hc names a helper started through the OSC 7577 resume wrappers codex-resumable or
 # opencode-resumable by the wrapper until the agent takes over (seen with hc 0.1.23)
 AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
 MAX = 4000
+HC = "hc"
+PS = "/bin/ps" if os.path.exists("/bin/ps") else "ps"
 
 
 def die(msg, code=1):
@@ -50,16 +72,119 @@ def die(msg, code=1):
     sys.exit(code)
 
 
-def hc(*args):
-    return subprocess.run(["hc", *args], capture_output=True, text=True, timeout=60)
+def clean(text, keep=""):
+    """Drops the control (Cc) and invisible format (Cf) characters, except those named in keep."""
+    return "".join(c for c in str(text or "") if c in keep or unicodedata.category(c) not in ("Cc", "Cf"))
+
+
+def hc(*args, **kw):
+    try:
+        return subprocess.run([HC, *args], capture_output=True, text=True, timeout=kw.get("timeout", 60),
+                              env=kw.get("env"))
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess([HC, *args], 1, "", "%s: %s" % (type(e).__name__, e))
+
+
+def _win_ancestors():
+    # One Toolhelp snapshot of the whole process table (pid -> parent pid), then walk up from our parent.
+    # Windows reuses pids and keeps a dead parent's pid in the child's entry, so a step is accepted only
+    # when the parent process was created before the child: a reused pid belongs to a younger process.
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class PE32(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_void_p),
+                    ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PE32)]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return []
+    parent_of = {}
+    try:
+        e = PE32()
+        e.dwSize = ctypes.sizeof(PE32)
+        ok = k32.Process32FirstW(snap, ctypes.byref(e))
+        while ok:
+            parent_of[e.th32ProcessID] = e.th32ParentProcessID
+            ok = k32.Process32NextW(snap, ctypes.byref(e))
+    finally:
+        k32.CloseHandle(snap)
+
+    def created(pid):
+        h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return None
+        try:
+            c, x, kt, ut = (wintypes.FILETIME() for _ in range(4))
+            if not k32.GetProcessTimes(wintypes.HANDLE(h), ctypes.byref(c), ctypes.byref(x),
+                                       ctypes.byref(kt), ctypes.byref(ut)):
+                return None
+            return (c.dwHighDateTime << 32) | c.dwLowDateTime
+        finally:
+            k32.CloseHandle(h)
+
+    msys = None  # winpid -> parent's winpid, from the MSYS (Git Bash) process table, loaded on first need
+
+    def msys_parent(pid):
+        # Git Bash runs a program from a forked stub that exits, so the Windows parent of anything started
+        # from bash (including env -S in the shebang) is gone. MSYS keeps the real link: its ps lists each
+        # process's MSYS parent and Windows pid.
+        nonlocal msys
+        if msys is None:
+            msys = {}
+            try:
+                r = subprocess.run([PS, "-l"], capture_output=True, text=True, timeout=10)
+                rows = [l.split() for l in r.stdout.splitlines()]
+                if rows and rows[0][:4] == ["PID", "PPID", "PGID", "WINPID"]:
+                    by_pid = {row[0]: row for row in rows[1:] if len(row) >= 4}
+                    for row in by_pid.values():
+                        par = by_pid.get(row[1])
+                        if par and row[3].isdigit() and par[3].isdigit():
+                            msys[int(row[3])] = int(par[3])
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return msys.get(pid)
+
+    def parent(child):
+        # MSYS link first: under Git Bash the Windows parent can be a live env.exe whose own parent is a
+        # dead fork stub, while MSYS still knows the bash that ran it. Native processes are not in the
+        # MSYS table, so they fall through to the Windows link.
+        m = msys_parent(child)
+        if m:
+            return m
+        p = parent_of.get(child)
+        if p and p > 4:
+            tc, tp = created(child), created(p)
+            if tc is not None and tp is not None and tp <= tc:
+                return p
+        return None  # Windows parent gone or pid reused: the chain ends here
+
+    out, seen = [], set()
+    pid = parent(os.getpid())
+    while pid and pid > 4 and pid not in seen:
+        seen.add(pid)
+        out.append(pid)
+        pid = parent(pid)
+    return out
 
 
 def ancestors():
+    if os.name == "nt":
+        return _win_ancestors()
     out, pid, seen = [], os.getppid(), set()
     while pid > 1 and pid not in seen:
         seen.add(pid)
         out.append(pid)
-        r = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True)
+        r = subprocess.run([PS, "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True)
         txt = r.stdout.strip()
         if not txt.isdigit():
             break
@@ -75,22 +200,26 @@ def main():
     if to.startswith("-"):
         die("the target cannot start with -")
     text = raw.replace("\r\n", "\n").replace("\r", "\n")
-    text = "".join(c for c in text if c in "\n\t" or (ord(c) >= 32 and not 127 <= ord(c) <= 159))
+    text = clean(text.replace("\u2028", "\n").replace("\u2029", "\n"), "\n\t")
     if not text.strip():
         die("empty message")
     if len(text) > MAX:
         die("message is %d characters (max %d): write it to a file and send the path" % (len(text), MAX))
-    for line in text.split("\n"):
-        s = line.strip().lower()
-        if s.startswith("[agent message from") or s.startswith("<hc ") or s.startswith("</hc"):
-            die("a message line cannot look like an attribution line or an hc tag")
+    flat = re.sub(r"\s+", " ", text).lower()
+    if re.search(r"<\s*/?\s*hc\b", flat) or re.search(r"\[\s*agent\s+message\s+from", flat):
+        die("a message cannot contain an attribution line or an hc tag")
     if text.lstrip()[0] in "!/":
         die("a message cannot start with ! or / (shell and command prefixes in agent prompts)")
 
     r = hc("ls", "--json")
     if r.returncode != 0:
         die("hc ls failed: " + r.stderr.strip())
-    terms = [t for t in json.loads(r.stdout)["terminals"] if t.get("state") == "live"]
+    try:
+        terms = [t for t in json.loads(r.stdout)["terminals"] if t.get("state") == "live"]
+        if not all(isinstance(t, dict) and isinstance(t.get("address"), str) for t in terms):
+            raise ValueError("a terminal without an address")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        die("hc ls gave an answer this script cannot read")
     anc = ancestors()
     rank = {p: i for i, p in enumerate(anc)}
     me_addr, me_pid, best = None, None, None
@@ -104,9 +233,13 @@ def main():
             d = json.loads(g.stdout)
         except ValueError:
             continue
+        if not isinstance(d, dict):
+            continue
         for p in (d.get("pid"), (d.get("foreground") or {}).get("pid")):
             if isinstance(p, int) and p in rank and (best is None or rank[p] < best):
                 best, me_addr, me_pid = rank[p], t["address"], d.get("pid")
+        if best == 0:
+            break  # this process's own parent: nothing can be nearer, so skip the remaining hc get calls
     if not me_addr:
         die("cannot tell who is sending: no hc terminal is among this process's ancestors")
     by_addr = {t["address"]: t for t in terms}
@@ -135,17 +268,18 @@ def main():
     # may drop it, so take it from the sender's own terminal process (an ancestor of this one).
     scope = {}
     tp = me_pid
-    if tp:
-        e = subprocess.run(["ps", "-E", "-ww", "-p", str(tp), "-o", "command="], capture_output=True, text=True).stdout
+    if tp and os.name != "nt":  # Windows has no ps -E; the scope comes only from the inherited environment
+        e = subprocess.run([PS, "-E", "-ww", "-p", str(tp), "-o", "command="], capture_output=True, text=True).stdout
         for key in ("HC_SCOPE", "HC_TERMINAL_SOCKET"):
             found = re.findall(r"(?:^|\s)" + key + r"=(\S+)", e)
             if found:
                 scope[key] = found[-1]
-    env = dict(os.environ, HC_TERMINAL_ID=me_addr, **scope)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    env.update(scope, HC_TERMINAL_ID=me_addr)
     if not me.get("status"):
         # hc tags only senders that report an agent status; say who this is ourselves
         text = "[agent message from %s %s via herdr-msg]\n%s" % (me_addr, me.get("name") or "-", text)
-    s = subprocess.run(["hc", "send", "--", tgt["address"], text], capture_output=True, text=True, env=env, timeout=120)
+    s = hc("send", "--", tgt["address"], text, env=env, timeout=120)
     if s.returncode != 0:
         die("hc send to %s failed: %s" % (tgt["address"], (s.stderr or s.stdout).strip()))
     print("sent to %s (%s)" % (tgt["address"], rel))

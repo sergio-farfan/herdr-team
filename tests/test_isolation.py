@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAKE = os.path.join(ROOT, "tests", "fake-hc")
 HOOKFILE = os.path.join(ROOT, "herdr-team", "herdr-children-hook.py")
 BLOCK = "block:0123abcd-4567-89ef-0123-456789abcdef"
-# The exact commands SKILL.md (A5 steps 6 and 7) tells setup to register.
+# The exact commands setup.md (A5 steps 6 and 7) tells setup to register.
 CHCMD = ("/bin/sh -c '[ -n \"$HC_TERMINAL_ID\" ] && [ \"$CLAUDE_CODE_ENTRYPOINT\" = cli ] || exit 0; "
          "exec \"$HOME/.claude/skills/herdr-team/herdr-children-hook.py\"'")
 MUXCMD = ("/bin/sh -c 'f=\"$HOME/.local/share/agent-mux/agent-mux\"; [ -x \"$f\" ] || exit 0; "
@@ -149,7 +149,7 @@ class SettingsGuards(Base):
         self.assertEqual(r.stdout, "mux hook\n")
 
     def test_commands_match_skill_text(self):
-        with open(os.path.join(ROOT, "herdr-team", "SKILL.md")) as f:
+        with open(os.path.join(ROOT, "herdr-team", "setup.md")) as f:
             text = f.read()
         self.assertIn("`" + CHCMD + "`", text)
         self.assertIn("`" + MUXCMD + "`", text)

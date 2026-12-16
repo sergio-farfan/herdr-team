@@ -1,4 +1,4 @@
-# Code review rules (herdr-team, version 2.4; unchanged since 2.3, 6 December 2026)
+# Code review rules (herdr-team, version 2.5, 16 December 2026)
 
 Read by every reviewer helper before it reviews, and by the session that owns the change. Adapted from "How the Claude Code team does code review" (claude.dev blog): a review converges in a few rounds, old bugs are told apart from new ones, every finding gets an answer, and every miss improves a layer. A repository's `REVIEW.md` (at `git rev-parse --show-toplevel`) adds rules for that repository.
 
@@ -13,9 +13,13 @@ Size the review to the risk. The session that owns the change picks the tier fro
 | Production, security, credentials, access rules, deploys, dependency bumps, a hard rule's guard | **Tier 2**: one reviewer at high | **Tier 2**; **Tier 3** (the large-tier reviewer plus a second model family) only for a production change over about 300 changed lines, or when the user asks |
 
 - One reviewer per change by default. A cheaper second-family helper may be the one reviewer at tier 0 or 1 (check each of its findings); it is not added as an extra voice on higher tiers.
+- Instruction files (CLAUDE.md, rules, skills, agent templates, hook settings) take the production row when the change touches a gate, a guard or a hard rule, else the shared row.
 - When unsure between two rows, take the higher one.
+- A repository's `REVIEW.md` that defines its own tiers replaces this table there, with the reviewers it names.
+- A change the user adds after round 1, other than the fix of a blocker or major, gets its own tier; tier 0 needs no new round.
 - The effort in the table is the reviewer's effort: when a reviewer template carries another, launch the reviewer directly at the tier's effort, keeping the template's read-only flags.
 - The final whole-branch review (reviewer-final) is done by the session itself when every task was tier 0 or 1 and the whole diff is under about 300 lines.
+- **Reports stay short.** Findings only: no summary of the diff, no restating what is fine. About 3 KB for a tier-1 report, 6 KB for tier 2 or 3.
 
 ## Reviewer
 

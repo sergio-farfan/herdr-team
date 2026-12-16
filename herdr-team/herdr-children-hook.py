@@ -4,7 +4,7 @@
 #  File         : herdr-team/herdr-children-hook.py
 #  Description  : Claude Code UserPromptSubmit and Stop hook that reminds a Herdr parent to close finished helpers
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.2.0
+#  Version      : 1.2.1
 #  Created      : 2026-12-05
 #  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
@@ -70,10 +70,15 @@ def main():
             for a in data.get("attention", data.get("closable", []))}
     state_dir = os.path.expanduser("~/.local/state/herdr-team")
     os.makedirs(state_dir, exist_ok=True)
-    for old in os.listdir(state_dir):  # prune after 7 days
+    for old in os.listdir(state_dir):  # prune this hook's own records after 7 days
+        if not old.startswith("stop-reminded-"):
+            continue
         p = os.path.join(state_dir, old)
-        if time.time() - os.path.getmtime(p) > 7 * 86400:
-            os.remove(p)
+        try:  # another session's hook may prune the same file first
+            if time.time() - os.path.getmtime(p) > 7 * 86400:
+                os.remove(p)
+        except OSError:
+            pass
     sid = ev.get("session_id") or ("terminal-" + os.environ["HC_TERMINAL_ID"])
     f = os.path.join(state_dir, "stop-reminded-%s.json" % re.sub(r"[^A-Za-z0-9_-]", "_", sid))
     try:

@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-helper-hook.py
 #  Description  : Claude Code hook for herdr-team helpers: reports API errors and usage-limit waits to the parent, labels the model
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-12
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -45,7 +45,7 @@
 # checked 12 December 2026). HERDR_HC names the hc command (tests use a stub);
 # HERDR_HOOK_SEND_WAIT is how long to wait for hc send (default 8 s; a slower send is
 # left running in the background, so a parent's unsent draft cannot lose the note).
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time, unicodedata
 
 HC = os.environ.get("HERDR_HC", "hc")
 LOG = os.path.expanduser("~/.local/state/herdr-team/helper-hook.log")
@@ -73,17 +73,20 @@ def log(*parts):
         if os.path.exists(LOG) and os.path.getsize(LOG) > 256 * 1024:
             os.replace(LOG, LOG + ".1")
         with open(LOG, "a") as f:
-            f.write(" ".join([time.strftime("%Y-%m-%dT%H:%M:%S")] + [clean(p, 120) for p in parts]) + "\n")
+            f.write(" ".join([time.strftime("%Y-%m-%dT%H:%M:%S")] + [one_line(p, 120) for p in parts]) + "\n")
     except OSError:
         pass
 
 
-def clean(text, limit=300):
-    """One line of plain text: no control characters, no angle brackets (no tag look-alikes)."""
-    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text or ""))
-    text = text.replace("<", "(").replace(">", ")")
-    text = re.sub(r"\s+", " ", text).strip()
-    return text[:limit]
+def clean(text, keep=""):
+    """Drops the control (Cc) and invisible format (Cf) characters, except those named in keep."""
+    return "".join(c for c in str(text or "") if c in keep or unicodedata.category(c) not in ("Cc", "Cf"))
+
+
+def one_line(text, limit=300):
+    """One line of plain text: no control or invisible format characters, no angle brackets (no tag look-alikes)."""
+    text = clean(re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text or ""))).replace("<", "(").replace(">", ")")
+    return re.sub(r"\s+", " ", text).strip()[:limit]
 
 
 def hc_get(me):
@@ -134,7 +137,7 @@ def usage_limit(text):
     if not LIMIT_RE.search(text):
         return ""
     m = re.search(r"\bresets?\s+(?:at\s+)?([^\u00b7|\n]{1,40})", text, re.I)
-    return clean(m.group(1), 40).rstrip(" .") if m else "unknown"
+    return one_line(m.group(1), 40).rstrip(" .") if m else "unknown"
 
 
 def main():
@@ -154,27 +157,27 @@ def main():
     who = "%s (%s)" % (t.get("name") or me, me)
 
     if event == "SessionStart":
-        model = clean(ev.get("model"), 80)
+        model = one_line(ev.get("model"), 80)
         if model and labels.get(L_MODEL) != model:
             log(me, event, model, label(me, "%s=%s" % (L_MODEL, model)))
         return
 
     if event == "PostModelSwitch":
-        model = clean(ev.get("to_model"), 80)
+        model = one_line(ev.get("to_model"), 80)
         if not model:
             return
         out = label(me, "%s=%s" % (L_MODEL, model))
         if ev.get("source") == "auto":
             msg = ("%s now runs on %s: Claude Code switched from %s on its own (for example a content-based "
-                   "fallback). Weigh its report with that in mind." % (who, model, clean(ev.get("from_model"), 80) or "its model"))
+                   "fallback). Weigh its report with that in mind." % (who, model, one_line(ev.get("from_model"), 80) or "its model"))
             log(me, event, "auto", model, out, send(parent, msg))
         else:
-            log(me, event, clean(ev.get("source"), 20), model, out)
+            log(me, event, one_line(ev.get("source"), 20), model, out)
         return
 
     if event == "StopFailure":
-        error = clean(ev.get("error") or "unknown", 40)
-        shown = clean(ev.get("last_assistant_message") or ev.get("error_details") or "", 200)
+        error = one_line(ev.get("error") or "unknown", 40)
+        shown = one_line(ev.get("last_assistant_message") or ev.get("error_details") or "", 200)
         reset = ""
         if (ev.get("error") or "unknown") in QUOTA_TYPES:
             reset = usage_limit(ev.get("last_assistant_message")) or usage_limit(ev.get("error_details"))
@@ -203,7 +206,7 @@ def main():
         kind = ev.get("notification_type") or ""
         if not kind.startswith("quota_auto_resume_"):
             return
-        text = clean(ev.get("message"), 200)
+        text = one_line(ev.get("message"), 200)
         if kind == "quota_auto_resume_fired":
             out = label(me, "%s=" % L_LIMIT)
             msg = "%s continued its task after the usage limit." % who

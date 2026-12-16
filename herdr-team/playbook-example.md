@@ -11,14 +11,15 @@ roles:
 - Run the lints and tests before a Codex reviewer starts, and name their output files in its brief.
 
 <!--
-herdr-team playbook format (version 2.4). Copy this file to
+herdr-team playbook format (version 2.5). Copy this file to
 ~/.claude/skills/herdr-team/playbooks/<name>.md and edit it, or ask for
 "/herdr-team playbook save <name>". A playbook named default applies whenever
 the skill delegates; a request can name another ("with playbook <name>").
 
 roles: one line per role, in YAML flow style.
-  template  the hc template to use (required; hc templates lists them)
-  effort    low, medium, high or xhigh: launches the template directly at this effort
+  template  the role's template (required): the profile's Prefix: is added, so
+            reviewer means team-reviewer when Prefix: is team-
+  effort    low, medium, high, xhigh or max (as claude --help lists them): launches the template directly at this effort
             (for a codex role: Codex's model_reasoning_effort; for an opencode
             role it is not applied yet, SKILL.md B0)
   model     a model alias or id: launches the template directly on this model

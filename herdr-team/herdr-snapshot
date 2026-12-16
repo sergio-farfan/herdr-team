@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-snapshot
 #  Description  : Prints a snapshot of a git work tree's uncommitted state, one line per changed path, for the diff gate around a helper
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-14
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9  |  git
@@ -21,7 +21,13 @@
 #   <XY status> <index entries as mode/blob/stage, or -> <the file on disk: "<sha256>:<permission bits>",
 #   "missing", "dir" or "link:<target>"> <path as JSON>
 # Staged and unstaged changes, mode changes (staged or on disk), edits inside untracked folders, new
-# files and deletions all change the output. Not covered: files git ignores, and paths outside this work tree.
+# files and deletions all change the output. A tracked file hidden from git status with
+# "git update-index --assume-unchanged" or "--skip-worktree" gets a line of its own with the status
+# "~h", "~S" or "~s" (git's own letter from git ls-files -v: any lower-case tag means assume-unchanged,
+# also with skip-worktree set too; S means skip-worktree alone), so hiding an edit shows in the
+# snapshot (a sparse checkout lists every file it leaves out). The paths are filtered here, not
+# passed to git, so any number of changed paths works. Not covered: files git ignores, and paths
+# outside this work tree.
 # Exit: 0 printed; 2 not a git work tree, or git failed (no snapshot, so the gate fails).
 import hashlib, json, os, subprocess, sys
 
@@ -62,23 +68,34 @@ def main():
         for item in status.split(b"\0"):
             if len(item) > 3:
                 entries.append((item[:2].decode(), item[3:].decode("utf-8", "surrogateescape")))
+        # tracked files hidden from git status by update-index: lower case = assume-unchanged, S = skip-worktree
+        hidden = []
+        for item in git(["ls-files", "-v", "-z"], root).split(b"\0"):
+            if len(item) > 2 and (item[:1].islower() or item[:1] == b"S"):
+                hidden.append(("~" + item[:1].decode(), item[2:].decode("utf-8", "surrogateescape")))
+        want = {p for _, p in entries} | {p for _, p in hidden}
         index = {}
-        if entries:
-            out = git(["ls-files", "-s", "-z", "--"] + [p for _, p in entries], root)
-            for item in out.split(b"\0"):
+        if want:
+            for item in git(["ls-files", "-s", "-z"], root).split(b"\0"):
                 if b"\t" in item:
                     meta, p = item.split(b"\t", 1)
                     key = p.decode("utf-8", "surrogateescape")
-                    # mode, blob and stage: a staged mode change (100644 to 100755) keeps the blob
-                    entry = "/".join(meta.decode().split())
-                    index[key] = index[key] + "," + entry if key in index else entry
+                    if key in want:
+                        # mode, blob and stage: a staged mode change (100644 to 100755) keeps the blob
+                        entry = "/".join(meta.decode().split())
+                        index[key] = index[key] + "," + entry if key in index else entry
+        entries += hidden
     except (OSError, subprocess.SubprocessError, RuntimeError, IndexError) as e:
         print("herdr-snapshot: %s" % e, file=sys.stderr)
         return 2
     lines = ["HEAD\t%s" % head]
-    for xy, p in sorted(entries, key=lambda e: e[1]):
-        lines.append("%s\t%s\t%s\t%s" % (xy, index.get(p, "-"), disk(os.path.join(root, p)),
-                                          json.dumps(p, ensure_ascii=True)))
+    try:
+        for xy, p in sorted(entries, key=lambda e: (e[1], e[0])):
+            lines.append("%s\t%s\t%s\t%s" % (xy, index.get(p, "-"), disk(os.path.join(root, p)),
+                                              json.dumps(p, ensure_ascii=True)))
+    except OSError as e:
+        print("herdr-snapshot: cannot read %s" % e, file=sys.stderr)
+        return 2
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 

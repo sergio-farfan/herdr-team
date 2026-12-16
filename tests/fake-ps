@@ -1,0 +1,31 @@
+#!/usr/bin/env -S python3 -S
+# ==============================================================================
+#  Title        : fake-ps
+#  File         : tests/fake-ps
+#  Description  : Test stand-in for ps (test_msg.patched_copy points herdr-msg's PS at it): answers the two questions herdr-msg asks from a JSON file
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-16
+#  Updated      : 2026-12-16
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : Python >= 3.9
+# ==============================================================================
+# $FAKE_PS_DATA is a JSON file: {"ppid": {"<pid>": <parent pid>, ...}, "env": {"<pid>": "<text ps -E prints>"}}
+#   ps -o ppid= -p PID            prints the parent pid, or nothing (exit 1) for an unknown pid
+#   ps -E -ww -p PID -o command=  prints env[PID] (the command line followed by its environment)
+import json, os, sys
+
+args = sys.argv[1:]
+with open(os.environ["FAKE_PS_DATA"]) as f:
+    data = json.load(f)
+pid = args[args.index("-p") + 1] if "-p" in args else ""
+if "ppid=" in args:
+    if pid in data.get("ppid", {}):
+        print(data["ppid"][pid])
+        sys.exit(0)
+    sys.exit(1)
+if "command=" in args:
+    print(data.get("env", {}).get(pid, ""))
+    sys.exit(0)
+sys.exit(1)

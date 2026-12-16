@@ -1,12 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -S
 # ==============================================================================
 #  Title        : fake-hc
 #  File         : tests/fake-hc
 #  Description  : Test stand-in for hc: logs every call and answers from a JSON fixture
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.2.0
 #  Created      : 2026-12-12
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -21,6 +21,11 @@
 #   "send_exit": N, "send_sleep": S     hc send exits N after S seconds
 #   "fail": true                        every call exits 1
 #   "fail_cmds": ["ls", ...]            these commands exit 1 with an error object on stderr
+#   "ls_raw": "text"                    hc ls prints this text as is (an answer that is not JSON)
+#   "get_raw": "text"                   hc get prints this text as is
+# $FAKE_HC_ENVLOG (optional) gets one JSON object per call with the sender variables of its environment
+# (HC_TERMINAL_ID, HC_SCOPE, HC_TERMINAL_SOCKET), so a test can see what herdr-msg passed on.
+# The shebang skips the site module (-S): every call starts a process, and the suites make thousands.
 # hc label <t> k=v ... changes the fixture: get[t].labels is updated (an empty value removes
 # the key) and written back, so a later call sees it, as with the real hc.
 import json, os, sys, time
@@ -28,6 +33,9 @@ import json, os, sys, time
 args = sys.argv[1:]
 with open(os.environ["FAKE_HC_LOG"], "a") as f:
     f.write(json.dumps(args) + "\n")
+if os.environ.get("FAKE_HC_ENVLOG"):
+    with open(os.environ["FAKE_HC_ENVLOG"], "a") as f:
+        f.write(json.dumps({k: os.environ.get(k) for k in ("HC_TERMINAL_ID", "HC_SCOPE", "HC_TERMINAL_SOCKET")}) + "\n")
 path = os.environ.get("FAKE_HC_DATA")
 data = {}
 if path:
@@ -47,7 +55,11 @@ cmd = args[0] if args else ""
 if cmd in data.get("fail_cmds", []):
     print(json.dumps({"error": {"kind": "core_unavailable", "message": "fake failure of " + cmd}}), file=sys.stderr)
     sys.exit(1)
-if cmd == "get":
+if cmd == "get" and "get_raw" in data:
+    print(data["get_raw"])
+elif cmd == "ls" and "ls_raw" in data:
+    print(data["ls_raw"])
+elif cmd == "get":
     out = data.get("get", {}).get(args[1] if len(args) > 1 else "")
     if out is None:
         sys.exit(1)

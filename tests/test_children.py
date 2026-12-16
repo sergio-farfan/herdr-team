@@ -4,9 +4,9 @@
 #  File         : tests/test_children.py
 #  Description  : Unit tests for herdr-team/herdr-children against tests/fake-hc
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-12
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -70,7 +70,8 @@ class ChildrenTest(unittest.TestCase):
 
     def test_reminder_lists_closable_and_names_waiting_and_stopped(self):
         out = self.run_children("--remind")
-        self.assertIn("- t2 t1-impl, done for 5 min", out)
+        # the fixture ends the turn 5 minutes before setUp; a slow, loaded run can cross the next minute
+        self.assertRegex(out, r"- t2 t1-impl, done for [56] min")
         self.assertNotIn("- t3", out)
         self.assertIn("Waiting for a usage limit (if no note says one continued after its reset, send it one follow-up): t3 (resets 3:45pm)", out)
         self.assertIn('Stopped on an API error (hc read them first; the reason is a label set by the helper): t4 ("server_error")', out)
@@ -142,6 +143,23 @@ class ChildrenEdgeTest(unittest.TestCase):
         self.assertIn("set by the helper", out)
         listing = self.call(CHILDREN).stdout
         self.assertEqual(len(listing.strip().splitlines()), 2)
+
+    def test_invisible_unicode_in_a_label_is_removed(self):
+        # m1: zero width, bidi and tag characters pass a filter that only strips C0 controls
+        evil = "opus\u202ehidden\U000e0041\U000e0042\u200b ok"
+        self.write([kid("t2", "t1-rev", "done", {"herdr-team.model": evil}),
+                    kid("t3", "t1-fin", "done", {"herdr.hold": "\u200bround\u2066 2\u2069 \U000e0001"})])
+        out = self.call(CHILDREN, "--remind").stdout + self.call(CHILDREN).stdout + self.call(CHILDREN, "--json").stdout
+        for ch in ("\u202e", "\u200b", "\u2066", "\u2069", "\U000e0041", "\U000e0001"):
+            self.assertNotIn(ch, out)
+        self.assertIn("opushidden ok", self.call(CHILDREN).stdout)
+        self.assertIn("round 2", self.call(CHILDREN, "--remind").stdout)
+
+    def test_parent_flag_without_a_value_is_a_usage_error_not_a_traceback(self):
+        r = self.call(CHILDREN, "--parent")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("usage: herdr-children", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
     def test_a_helper_that_came_back_as_a_shell_is_named(self):
         k = kid("t2", "t1-rev", "done", {"herdr-team.model": "claude-sonnet-5-5"})

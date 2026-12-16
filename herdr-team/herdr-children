@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-children
 #  Description  : Lists the Herdr helpers of this terminal: model, status, why one is still open; close lines for the done ones
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.2.0
 #  Created      : 2026-12-05
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -18,7 +18,7 @@
 # herdr-team.limit (waiting for a usage limit: usually continues on its own, never listed as closable),
 # herdr-team.stopped (stopped on an API error: read its screen first, never listed as closable).
 # Label values can be set by the helper itself (hc label), so they are cleaned before they are
-# shown: control characters and angle brackets removed, length capped, an unexpected stopped
+# shown: control and invisible format characters (zero width, bidi marks, tag characters) and angle brackets removed, length capped, an unexpected stopped
 # value withheld, and each value marked as set by the helper.
 # A live child that runs no agent and carries herdr-team.model came back as a shell after a
 # restart (a kept helper without its resume hook): listed as such, never as closable.
@@ -30,28 +30,32 @@
 # Hold a child kept on purpose (another review round):  hc label <t> herdr.hold="<reason>"
 # Release the hold:                                      hc label <t> herdr.hold=
 # HERDR_HC names the hc command (tests use a stub).
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time, unicodedata
 
 HC = os.environ.get("HERDR_HC", "hc")
 DONE = {"done", "idle"}
 AGENTS = {"claude-code", "claude", "codex", "opencode", "opencode-resumable", "codex-resumable", "pi"}
 
 
-def clean(text, limit):
-    """One line of plain text: no control characters, no angle brackets (no tag look-alikes)."""
-    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(text or ""))
-    text = re.sub(r"\s+", " ", text.replace("<", "(").replace(">", ")")).strip()
-    return text[:limit]
+def clean(text, keep=""):
+    """Drops the control (Cc) and invisible format (Cf) characters, except those named in keep."""
+    return "".join(c for c in str(text or "") if c in keep or unicodedata.category(c) not in ("Cc", "Cf"))
+
+
+def one_line(text, limit):
+    """One line of plain text: no control or invisible format characters, no angle brackets (no tag look-alikes)."""
+    text = clean(re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text or "")))
+    return re.sub(r"\s+", " ", text.replace("<", "(").replace(">", ")")).strip()[:limit]
 
 
 def stopped_value(v):
     # the hook writes a Claude Code error type (lower case, underscores) or usage-limit / limit-reset
-    v = clean(v, 60)
+    v = one_line(v, 60)
     return v if not v or re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", v) else "unexpected label text"
 
 
 def limit_value(v):
-    v = clean(v, 60)
+    v = one_line(v, 60)
     return v if not v or re.fullmatch(r"[\w :.,+/-]{1,40}", v) else "unknown"
 
 
@@ -83,12 +87,12 @@ def children(parent):
         since = g.get("status_ms")
         mins = int((time.time() * 1000 - since) / 60000) if since else None
         labels = g.get("labels") or {}
-        model = clean(labels.get("herdr-team.model"), 60)
+        model = one_line(labels.get("herdr-team.model"), 60)
         agent = t.get("agent")
         shell = bool(not state and agent and agent not in AGENTS and model)
-        out.append({"address": t["address"], "name": clean(t.get("name") or "-", 40), "status": state or "-",
+        out.append({"address": t["address"], "name": one_line(t.get("name") or "-", 40), "status": state or "-",
                     "minutes": mins, "status_ms": since, "reported": bool(g.get("reported")),
-                    "hold": clean(labels.get("herdr.hold"), 80), "model": model,
+                    "hold": one_line(labels.get("herdr.hold"), 80), "model": model,
                     "limit": limit_value(labels.get("herdr-team.limit")),
                     "stopped": stopped_value(labels.get("herdr-team.stopped")), "shell": shell})
     return out
@@ -157,7 +161,10 @@ def reminder(kids):
 args = sys.argv[1:]
 PARENT = os.environ.get("HC_TERMINAL_ID", "")
 if "--parent" in args:
-    PARENT = args[args.index("--parent") + 1]
+    i = args.index("--parent")
+    if i + 1 >= len(args) or not args[i + 1]:
+        sys.exit("usage: herdr-children [--remind] [--json] [--parent tN]")
+    PARENT = args[i + 1]
 if not PARENT:
     sys.exit("herdr-children: HC_TERMINAL_ID is not set (not running inside Herdr)")
 kids = children(PARENT)

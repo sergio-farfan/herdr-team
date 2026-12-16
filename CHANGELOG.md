@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (2.5.0)
+## 2.5.0 (16 December 2026)
 
 - Herdr or Rex: new `agent-mux` (shared with rex-team), a SessionStart hook and a command that says whether the session runs in Herdr, in Rex, in both or in neither, after checking that the terminal or pane the environment names really runs this session. Setup installs it at `~/.local/share/agent-mux/agent-mux` and registers it once (A5 step 7); doctor checks it (item 13).
 - Every Herdr hook acts only in Herdr: setup registers the close-reminder hook behind a guard (`HC_TERMINAL_ID` set and an interactive session), and does not add it twice; `herdr-children-hook.py` 1.2.0 and the OSC 7577 Claude Code hook ask agent-mux before acting when `REX_BLOCK` is set as well. Upgrade offers the guarded command.
@@ -9,6 +9,14 @@
 - `herdr-wait-all` and `herdr-followup` 1.1.0 refuse a results folder inside rex-team's files.
 - Review rules: setup asks which rules file to use (`{REVIEW_RULES}`), so herdr-team and rex-team can share one; this folder's copy stays the fallback.
 - Tests: `test_agent_mux.py` (the same file in rex-team) and `test_isolation.py`.
+- Shorter skill: `SKILL.md` keeps what a delegating session needs on every launch (Part B, the new working rules B2, troubleshooting); setup moved to `setup.md`, upgrade and doctor to `maintenance.md`, adversarial review to `adversarial.md`. The rules block in CLAUDE.md is about 2 KB and points to Part B; setup can also write no rules block (`CLAUDE.md: none`).
+- Setup carries the defaults of an existing install (A0), reads only template names from `hc templates`, and suggests the prefix `team-` when a name is taken. New questions: a shared usage limit, the results folder, hard limits, a second model family per tier, the review rules file, panes per tab, the wait budget and a records folder. The profile gains labelled lines for each.
+- Templates: `--add-dir <results folder>` so helpers can write their reports there, `--disallowedTools` with the git-state commands and the hard limits, a common report shape (model first, STATUS, CHANGED, CHECKS, RESULT, OPEN, MINUTES, and the same fields as JSON), and a new `reviewer-large` role (high effort, for large or complex changes).
+- New `herdr-launch`: one command starts any helper (Claude templates on any model and effort, Codex, OpenCode, fork, agent types) in this session's tabs with the pane cap, the name prefix, labels, the report line and `--keep`; it reads Prefix, Results folder and Panes per tab from the profile.
+- Upgrade (A7 steps 1b and 5b) brings 2.4 profiles and templates to 2.5, keeping the user's own flags, deny rules and block lines; doctor checks the new profile lines, add-dir, the deny list, the 2.5 report shape and the prefix.
+- The rules block no longer repeats the default-playbook and adversarial-review rules: it sends the session to SKILL.md Part B, which has them.
+- Scripts: `herdr-launch`, `herdr-wait-all` 1.3.0 and `herdr-followup` 1.3.0 find the results folder by one rule (`--runs`, then `HERDR_RUNS`, then the profile's `Results folder:`, then `$TMPDIR/herdr-team-runs`), so a status-less helper's report is always looked for where it was written; they accept `<terminal id>.report.json` as well as `report.json`, and a launch or a follow-up moves every report file aside. `herdr-launch` refuses the name of a live helper before touching its folder. `herdr-followup` refuses a helper in error. `herdr-snapshot` 1.1.0 handles any number of changed paths and lists files hidden with assume-unchanged or skip-worktree. `herdr-msg` 2.2.0, `herdr-children` 1.2.0 and the helper hook 1.1.0 share one `clean()` that also drops invisible Unicode (format characters), so a hidden character cannot get a message past the guards; `herdr-msg` reports hc failures as refusals and walks the process tree on Windows (MSYS) with a check against reused pids. `herdr-children-hook.py` 1.2.1 prunes only its own records and tolerates another session pruning the same file.
+- Review rules follow the December 2026 calibration: instruction files, a repository's own tiers, changes added after round 1, short reports.
 
 ## 2.4.0 (14 December 2026)
 

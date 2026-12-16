@@ -1,9 +1,11 @@
-# Codex and OpenCode helpers that talk (herdr-team, version 2.4)
+# Codex and OpenCode helpers that talk (herdr-team, version 2.5)
 
 Read by the herdr-team skill when the user chose Codex or OpenCode helpers
-(A3 question 8) or a task needs one. `<RUNS>` is the results folder from the
-profile (`{RUNS}` in SKILL.md), `<MSG>` the absolute path of the installed `herdr-msg`, `$SPACE` the
-Herdr space id from Part B.
+(setup.md, A3 question 8) or a task needs one. `<RUNS>` is the results folder from the
+profile, `<MSG>` the absolute path of the installed `herdr-msg`, `$SPACE` the
+Herdr space id. Once the setup below is done, `herdr-launch codex <name> "<task>"`
+and `herdr-launch opencode <name> "<task>"` (SKILL.md, B1 step 4) do the launch
+steps for you; the hand-written launches below are the reference and the fallback.
 
 Before writing `~/.codex/rules/herdr-team.rules` or `~/.config/opencode/agents/herdr-team-helper.md`:
 if the file exists, copy it to `<file>.bak-<YYYYMMDD-HHMM>`, show the
@@ -50,7 +52,7 @@ prefix_rule(
    used before keeps its folder, so the launch moves an old `report.json`
    aside: only `report.json` ends a wait or a follow-up). Codex and
    OpenCode do not read CLAUDE.md, so their prompt carries the rules:
-   BRIEF = COMMON from A5 (with the hard limits filled in) + READ_ONLY for a
+   BRIEF = COMMON from setup.md A5 (with the hard limits filled in) + READ_ONLY for a
    read-only role + the role part + the task + MESSAGING. It holds double
    quotes, backticks and `$` signs, so it goes to a file through a quoted
    heredoc, never inline in double quotes (`<RUNS>` as an absolute path):
@@ -172,7 +174,7 @@ hc run --bg --json --keep --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
 
 ## C4. herdr-msg
 
-`herdr-msg` sits next to this SKILL.md. It works out the sender from its own
+`herdr-msg` sits next to SKILL.md. It works out the sender from its own
 process ancestors (never from the environment), reaches only the sender's
 parent, siblings and children, only terminals running an agent program
 (never a shell), strips control characters, refuses a leading `!` or `/` and

@@ -6,7 +6,7 @@
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
 #  Version      : 1.0.0
 #  Created      : 2026-12-12
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -205,6 +205,17 @@ class HookTest(unittest.TestCase):
         self.assertNotIn("\n", msg)
         self.assertNotIn("<", msg)
         self.assertNotIn("\x1b", msg)
+
+    def test_invisible_unicode_never_reaches_the_note_or_the_labels(self):
+        # m1: bidi marks, zero width and tag characters survive a filter that strips only C0 controls
+        evil = "bad\u202etext\u200b\U000e0041\U000e0042 end"
+        self.run_hook({"hook_event_name": "StopFailure", "error": "unknown", "last_assistant_message": evil})
+        msg = self.sent()
+        self.assertIn("badtext end", msg)
+        for ch in ("\u202e", "\u200b", "\U000e0041"):
+            self.assertNotIn(ch, msg)
+        self.run_hook({"hook_event_name": "SessionStart", "model": "claude\u200b-son\u202enet"})
+        self.assertEqual(self.calls("label")[-1][2], "herdr-team.model=claude-sonnet")
 
     def test_bad_input_and_failing_hc_still_exit_zero(self):
         self.run_hook("not json")

@@ -4,7 +4,7 @@
 #  File         : herdr-team/herdr-followup
 #  Description  : Sends a follow-up to one of this terminal's helpers once it has finished its turn, moving a talking helper's old report aside first
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.3.0
 #  Created      : 2026-12-12
 #  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
@@ -12,15 +12,19 @@
 #  Runtime      : bash  |  Python >= 3.9  |  hc (herdr-core)
 # ==============================================================================
 # Usage: herdr-followup [--runs DIR] <helper: tN, full name or the name without the $HC_TERMINAL_ID- prefix> "<text>"
-#   --runs DIR  the results folder: DIR/<name>/report.json (a talking Codex or OpenCode helper's
-#               report) is moved aside as report.<time>.json, so the next wait sees the new one
-#               ($HERDR_RUNS also works)
-# Exit: 0 sent; 1 refused or failed (not a live helper of this terminal; it runs no agent, for
+#   --runs DIR  the results folder: DIR/<name>/report.json and DIR/<name>/<terminal id>.report.json
+#               (a talking Codex or OpenCode helper's report) are moved aside as report.<time>.json
+#               and <terminal id>.report.<time>.json, so the next wait sees the new one. Without
+#               --runs the folder is $HERDR_RUNS, else the "Results folder:" line of
+#               ~/.claude/skills/herdr-team/profile.md ($HERDR_TEAM_PROFILE names another file),
+#               else $TMPDIR/herdr-team-runs (/tmp when TMPDIR is unset), the same rule as herdr-launch
+# Exit: 0 sent; 1 refused or failed (not a live helper of this terminal; in error: hc read it, then
+#       fix and relaunch it or ask the user; it runs no agent, for
 #       example a kept helper that came back as a shell after a restart: hc read it, then relaunch
 #       or close it; blocked on a prompt: hc read it and ask the user; or hc send failed: the old
 #       report is put back, and the follow-up may still have arrived, so hc read it before sending
 #       again); 2 usage; 3 still working, or a helper that reports no status (OpenCode) has no
-#       DIR/<name>/report.json with a status yet: wait for its report, then send.
+#       DIR/<name>/report.json (or *.report.json) with a status yet: wait for its report, then send.
 # Why these checks: hc send types the text and presses Enter in whatever runs there, so it goes
 # only to an agent program that has finished its turn. hc send --if idle refuses a helper that
 # has finished ("done, not idle", hc 0.1.23), so the status is read here instead.
@@ -28,11 +32,40 @@
 # HERDR_HC names the hc command (tests use a stub).
 set -euo pipefail
 
-HC="${HERDR_HC:-hc}"; RUNS="${HERDR_RUNS:-}"
+HC="${HERDR_HC:-hc}"; RUNS=""
 usage() { sed -n '/^# Usage:/,/^# Exit:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 if [ "${1:-}" = "--runs" ]; then [ $# -ge 2 ] || usage; RUNS="$2"; shift 2; fi
 [ $# -eq 2 ] && [ -n "$2" ] || usage
 [ -n "${HC_TERMINAL_ID:-}" ] || { echo "herdr-followup: HC_TERMINAL_ID is not set (not running inside Herdr)" >&2; exit 2; }
+# the results folder when --runs does not name one: HERDR_RUNS, then the "Results folder:" line of the
+# profile (HERDR_TEAM_PROFILE names another profile file), then $TMPDIR/herdr-team-runs (/tmp when
+# TMPDIR is unset): the rule herdr-launch uses
+if [ -z "$RUNS" ]; then
+  RUNS=$(python3 -I -c '
+import os, re
+# BEGIN runs_folder (the same text in herdr-launch, herdr-wait-all and herdr-followup; a test compares them)
+def runs_folder():
+    v = os.environ.get("HERDR_RUNS")
+    if not v:
+        path = os.environ.get("HERDR_TEAM_PROFILE") or os.path.expanduser("~/.claude/skills/herdr-team/profile.md")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    m = re.match(r" *Results folder:[ \t]*(.*?)[ \t]*$", line.rstrip("\r\n"))
+                    if m:
+                        t = m.group(1).strip().strip("`").strip()
+                        if t and t.lower() not in ("none", "-", "n/a"):
+                            v = t
+                        break
+        except OSError:
+            pass
+    if not v:
+        v = os.path.join((os.environ.get("TMPDIR") or "/tmp").rstrip("/") or "/tmp", "herdr-team-runs")
+    return os.path.expanduser(v)
+# END runs_folder
+print(runs_folder())
+' 2>/dev/null) || RUNS=""
+fi
 # A results folder inside rex-team's files is refused (rex-team refuses Herdr's the same way).
 # realpath resolves links and ".." also for a folder that does not exist yet; macOS volumes
 # do not tell upper from lower case, so the comparison is in lower case.
@@ -64,40 +97,62 @@ for t in json.load(sys.stdin).get("terminals", []):
                   "hc read %s, then relaunch it or close it" % (t.get("name") or to, t["address"],
                                                                 t.get("agent") or "unknown program", t["address"]))
             sys.exit()
-        print("OK", t["address"], t.get("name") or "-", t.get("status") or "-"); sys.exit()
+        print("OK", t["address"], t.get("status") or "-", " ".join(str(t.get("name") or "-").split())); sys.exit()
 print("ERR no live terminal named %s" % to)
 ' "$HC_TERMINAL_ID" "$1") || INFO="ERR hc ls failed"
 case "$INFO" in OK\ *) ;; *) echo "herdr-followup: ${INFO#ERR }" >&2; exit 1 ;; esac
-read -r _ ADDR NAME STATUS <<< "$INFO"
+read -r _ ADDR STATUS NAME <<< "$INFO"  # the name comes last: it may hold spaces
 case "$STATUS" in
   working) echo "herdr-followup: $NAME is still working; wait for its report (herdr-wait-all), then send" >&2; exit 3 ;;
   blocked) echo "herdr-followup: $NAME is blocked on a prompt: hc read $ADDR and ask the user" >&2; exit 1 ;;
+  error) echo "herdr-followup: $NAME is in error (an API error, or a wait for a usage limit): hc read $ADDR, then fix and relaunch it or ask the user" >&2; exit 1 ;;
 esac
 D=""; [ -z "$RUNS" ] || D="$RUNS/${NAME#"$HC_TERMINAL_ID"-}"
 if [ "$STATUS" = "-" ]; then
-  # an agent that reports no status (OpenCode): its turn has ended only once report.json has a status
+  # an agent that reports no status (OpenCode): its turn has ended only once a report file has a status
   if [ -z "$D" ] || ! python3 -I -c '
-import json, sys
-try:
-    sys.exit(0 if str(json.load(open(sys.argv[1])).get("status", "")).lower() in ("done", "stuck", "blocked") else 1)
-except (OSError, ValueError, AttributeError):
-    sys.exit(1)
-' "$D/report.json"; then
+import glob, json, os, sys
+d = sys.argv[1]
+for f in [os.path.join(d, "report.json")] + sorted(glob.glob(os.path.join(glob.escape(d), "*.report.json"))):
+    try:
+        with open(f) as fh:
+            if str(json.load(fh).get("status", "")).lower() in ("done", "stuck", "blocked"):
+                sys.exit(0)
+    except (OSError, ValueError, AttributeError):
+        pass
+sys.exit(1)
+' "$D"; then
     echo "herdr-followup: $NAME reports no status and has no report.json with a status${D:+ in $D}: wait for it (herdr-wait-all --runs <RUNS>) or hc read $ADDR, then send" >&2
     exit 3
   fi
 fi
-OLD=""
+# move every report file aside (report.json and <terminal id>.report.json); MOVES keeps "old<TAB>new" lines
+MOVES=""
 if [ -n "$D" ]; then
-  if [ -f "$D/report.json" ]; then
-    OLD="$D/report.$(date +%Y%m%d-%H%M%S).json"
-    [ ! -e "$OLD" ] || OLD="$D/report.$(date +%Y%m%d-%H%M%S)-$$.json"
-    mv "$D/report.json" "$OLD"
-  fi
+  MOVES=$(python3 -I -c '
+import glob, os, sys, time
+d = sys.argv[1]
+ts = time.strftime("%Y%m%d-%H%M%S")
+for f in [os.path.join(d, "report.json")] + sorted(glob.glob(os.path.join(glob.escape(d), "*.report.json"))):
+    if os.path.isfile(f):
+        new = "%s.%s.json" % (f[:-5], ts)
+        if os.path.exists(new):
+            new = "%s.%s-%d.json" % (f[:-5], ts, os.getpid())
+        os.rename(f, new)
+        print(f + "\t" + new)
+' "$D")
 fi
 if ! "$HC" send -- "$ADDR" "$2"; then
-  # the helper did not get the follow-up: put its last report back so the next wait still sees it
-  [ -z "$OLD" ] || mv -n "$OLD" "$D/report.json"
+  # the helper did not get the follow-up: put its last reports back so the next wait still sees them
+  if [ -n "$MOVES" ]; then
+    printf '%s\n' "$MOVES" | python3 -I -c '
+import os, sys
+for line in sys.stdin:
+    old, _, new = line.rstrip("\n").partition("\t")
+    if new and not os.path.exists(old):
+        os.rename(new, old)
+'
+  fi
   echo "herdr-followup: hc send failed, but the follow-up may still have reached $NAME: hc read $ADDR before sending again (its last report is back in place, so a wait may count it as done)" >&2
   exit 1
 fi
