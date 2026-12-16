@@ -50,13 +50,13 @@ mkdir -p ~/.claude/skills
 tar -xzf herdr-team-<version>.tar.gz -C ~/.claude/skills/
 ```
 
-For the zip, the last line is `unzip herdr-team-<version>.zip -d ~/.claude/skills/`. Both archives keep the seven commands executable. Or clone the repository:
+For the zip, the last line is `unzip herdr-team-<version>.zip -d ~/.claude/skills/`. Both archives keep the eight commands executable. Or clone the repository:
 
 ```sh
 git clone https://github.com/sergio-farfan/herdr-team.git
 mkdir -p ~/.claude/skills
 cp -R herdr-team/herdr-team ~/.claude/skills/
-cd ~/.claude/skills/herdr-team && chmod 755 herdr-msg herdr-children herdr-children-hook.py herdr-helper-hook.py herdr-wait-all herdr-followup herdr-snapshot
+cd ~/.claude/skills/herdr-team && chmod 755 herdr-msg herdr-children herdr-children-hook.py herdr-helper-hook.py herdr-wait-all herdr-followup herdr-snapshot agent-mux
 ```
 
 Then, in Herdr, open your repository, start `claude` and type `/herdr-team setup`. Read `herdr-msg` before you install it: it is short, and Codex is allowed to run it outside its sandbox.
@@ -103,6 +103,10 @@ herdr-core 0.1.23, Claude Code 2.1.346, macOS.
 - OpenCode has no operating-system sandbox. An OpenCode helper allowed to run any command has your user's authority apart from your global OpenCode `policies`.
 - The helper hook loads only in helpers (through `--settings`), does nothing outside a Herdr helper, never blocks a turn, and logs one line per event without message bodies (`~/.local/state/herdr-team/helper-hook.log`).
 
+## Herdr or Rex: agent-mux (December 2026)
+
+herdr-team and [rex-team](https://github.com/sergio-farfan/rex-team) can be installed side by side, and neither acts in the other's sessions. `herdr-team/agent-mux` (the same file ships in rex-team) tells each new Claude Code session which multiplexer it runs in. It does not trust a variable alone, because a variable is inherited by anything started from that terminal: Herdr counts only when `hc get $HC_TERMINAL_ID` names a process that is this session or one of its ancestors, and Rex only when rex-team shows that the pane `REX_BLOCK` names runs this session (`rex-team whoami --quiet`). As a SessionStart hook it adds one line such as `Multiplexer: herdr (terminal t12 runs this session)` to the session's context and writes `AGENT_MUX=herdr` for later shell commands; `both` tells the session to ask you, `none` to use the Agent tool. Setup installs it at `~/.local/share/agent-mux/agent-mux` and registers it once (A5 step 7); both kits register the identical command, and Claude Code runs an identical hook command once. The close-reminder hook is registered behind a guard (Herdr variable set, interactive session), and every Herdr hook that sees Rex's variable as well asks agent-mux before acting.
+
 ## OSC 7577 resume (December 2026)
 
 `osc7577/` holds small hooks and wrappers that let coding agents come back in their own session after a Herdr core stop or reboot, through the OSC 7577 Program Resume Protocol. See `osc7577/README.md`.
@@ -120,7 +124,8 @@ herdr-core 0.1.23, Claude Code 2.1.346, macOS.
 | `herdr-team/herdr-wait-all`, `herdr-followup` | waiting on helpers in short slices, and follow-ups that refuse while a helper is still working or runs no agent |
 | `herdr-team/herdr-snapshot` | the diff gate: one line per changed, staged or untracked path, compared before and after a helper |
 | `herdr-team/playbook-example.md` | the playbook format |
-| `tests/` | unit tests and the fake hc they run against |
+| `herdr-team/agent-mux` | tells a session whether it runs in Herdr, in Rex or in neither (shared with rex-team) |
+| `tests/` | unit tests and the fake hc they run against; `test_agent_mux.py` and `test_isolation.py` cover Herdr only, Rex only, both, neither and headless |
 
 ## License
 

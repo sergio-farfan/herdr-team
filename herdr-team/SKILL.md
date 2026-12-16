@@ -1,6 +1,6 @@
 ---
 name: herdr-team
-description: Set up and run a team of helper agents in Herdr. "setup" interviews the user to pick a model and effort per role, writes the hc templates, the CLAUDE.md rules and a profile, and runs a smoke test. "tune" changes roles later. "review <scope>" runs an adversarial review by reviewers from different model families who cross-examine each other. Any other argument is a task to route to the right helper and launch. Helpers can message each other; Codex and OpenCode helpers talk through the herdr-msg command. Finished helpers are closed as their work is accepted, with an optional reminder hook. "upgrade" brings a setup made with an earlier version up to date. "doctor" checks a setup without changing it. "playbooks" lists saved team shapes and "playbook save <name>" saves one. Claude helpers tell their parent when they stop on an API error or wait for a usage limit.
+description: Set up and run a team of helper agents in Herdr (Herdr sessions only - the session start line says "Multiplexer: herdr"; in Rex use rex-team). "setup" interviews the user to pick a model and effort per role, writes the hc templates, the CLAUDE.md rules and a profile, and runs a smoke test. "tune" changes roles later. "review <scope>" runs an adversarial review by reviewers from different model families who cross-examine each other. Any other argument is a task to route to the right helper and launch. Helpers can message each other; Codex and OpenCode helpers talk through the herdr-msg command. Finished helpers are closed as their work is accepted, with an optional reminder hook. "upgrade" brings a setup made with an earlier version up to date. "doctor" checks a setup without changing it. "playbooks" lists saved team shapes and "playbook save <name>" saves one. Claude helpers tell their parent when they stop on an API error or wait for a usage limit.
 argument-hint: "[setup | upgrade | tune | doctor | playbooks | playbook save <name> | review <scope> | <task to delegate>]"
 disable-model-invocation: true
 ---
@@ -23,7 +23,7 @@ kept on purpose, `herdr-children` to list the ones still open, and an optional
 Claude Code hook that reminds you. Files: this SKILL.md, `talking-helpers.md`,
 `review-rules.md`, `playbook-example.md`, `helper-settings.json`, `herdr-msg`,
 `herdr-children`, `herdr-children-hook.py`, `herdr-helper-hook.py`,
-`herdr-wait-all`, `herdr-followup` and `herdr-snapshot` in the same folder. Version 2.2.1 makes setup check those files and the hc
+`herdr-wait-all`, `herdr-followup`, `herdr-snapshot` and `agent-mux` in the same folder. Version 2.2.1 makes setup check those files and the hc
 fields the reminders need, and adds an upgrade path (A7) for a setup made with
 an earlier version.
 
@@ -61,6 +61,7 @@ Run and show the results:
 
 ```sh
 echo "terminal: ${HC_TERMINAL_ID:-NOT IN HERDR}"
+~/.claude/skills/herdr-team/agent-mux
 hc --version; claude --version
 codex --version 2>/dev/null; opencode --version 2>/dev/null
 hc templates
@@ -69,7 +70,12 @@ hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -c 'import json,sys; t=sys
 ```
 
 - Check `$HC_TERMINAL_ID` first (the bullet on an empty terminal below):
-  outside Herdr the two lines above say nothing useful.
+  outside Herdr the two lines above say nothing useful. `agent-mux` must
+  print `herdr`: `rex` means this session runs in a Rex pane (use rex-team
+  there), `both` means ask the user which one, and `none` with
+  `HC_TERMINAL_ID` set means the variable was inherited from another
+  terminal (start Claude Code in its own Herdr terminal). Stop on anything
+  but `herdr`.
 - Claude Code 2.1.251 or later: `helper-settings.json` uses the PostModelSwitch
   hook (2.1.251) and the usage-limit notifications (2.1.234). Older: say so
   and leave `--settings` out of the templates; the rest works.
@@ -78,10 +84,10 @@ hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -c 'import json,sys; t=sys
   `talking-helpers.md`, `review-rules.md`, `playbook-example.md`,
   `helper-settings.json`, `herdr-msg`, `herdr-children`,
   `herdr-children-hook.py`, `herdr-helper-hook.py`, `herdr-wait-all`,
-  `herdr-followup` and `herdr-snapshot`, the last seven executable. A file
-  missing: name it and stop; the user reinstalls from the release or the
-  repository. Not executable: offer `chmod 755` on those seven and run it on
-  a yes.
+  `herdr-followup`, `herdr-snapshot` and `agent-mux`, the last eight
+  executable. A file missing: name it and stop; the user reinstalls from the
+  release or the repository. Not executable: offer `chmod 755` on those
+  eight and run it on a yes.
 - `close-reminder fields: missing`: this herdr-core is too old for
   `herdr-children` (tested on 0.1.23). Skip A5 step 6, wait with
   `hc wait --children all --timeout 100` instead of `herdr-wait-all` in A6
@@ -145,6 +151,11 @@ Record the available aliases and the model IDs they resolved to.
    which roles.
 9. Peer messages: may helpers launched together message each other to share
    findings and challenge them? Yes (recommended) or no.
+10. Review rules: this folder's `review-rules.md` (recommended), or a rules
+    file you already use, for example one shared with rex-team or your own
+    review rules. The path is written into the rules block and the reviewer
+    templates (`{REVIEW_RULES}`, an absolute path); this folder's copy stays as
+    the fallback.
 
 ### A4. Propose the table
 
@@ -220,7 +231,7 @@ Task:
      2.1.251 or later (A1); with an older one, leave `--settings` out.
    - Keep `command` on one line. No `: ` (colon and space) and no `#` inside
      it; it is YAML frontmatter.
-   - Replace `{LIMITS}`, `{RUNS}` with the A3 answers. hc adds the task after
+   - Replace `{LIMITS}`, `{RUNS}` and `{REVIEW_RULES}` with the A3 answers. hc adds the task after
      the body when it launches the template.
 
 SYSTEM_RULE (one line, exactly this, no double quotes inside):
@@ -277,7 +288,7 @@ change works. Report: done or stuck, the changed files, each check with its
 result, open questions.
 
 reviewer and reviewer-final: First read the review rules
-(~/.claude/skills/herdr-team/review-rules.md, or the copy the task names) and
+({REVIEW_RULES}, or the copy the task names) and
 the repository root's REVIEW.md when there is one. Review only the scope the
 task names (files, a diff range, a plan task) against the task text it quotes.
 A task naming a round and a diff range is a re-review. Verify each finding
@@ -316,6 +327,8 @@ Stay open after answering: the parent may send follow-up questions.
 <!-- herdr-team:start -->
 ## Helper agents (Herdr)
 
+- Herdr only: this block applies when the session start line says `Multiplexer: herdr` (or `~/.local/share/agent-mux/agent-mux`, else `~/.claude/skills/herdr-team/agent-mux`, prints `herdr`). With `rex` use rex-team instead, with `both` ask the operator, with `none` delegate with the Agent tool; never call hc or the scripts below then.
+
 - Roles, models and efforts: `~/.claude/skills/herdr-team/profile.md`; `hc templates` lists them.
 - Plan in this session, and build a multi-task plan here, task by task. Give a task to a helper only when it can run in parallel with others (disjoint files, no shared state) or would crowd this session's context. Quick lookups stay in-process subagents. Each helper costs 10-20 s to start. (Measured: a helper per task on a plan whose tasks build on each other took about 3x the time with no quality gain.)
 - At most {N} helpers at once; a live helper counts until it is killed. One helper per disjoint file scope; serialise tasks on the same files. Never reuse the name of a live helper.
@@ -331,7 +344,7 @@ Stay open after answering: the parent may send follow-up questions.
 - A `blocked` helper waits on a prompt (a permission, a setting, a startup dialog): `hc read` it and ask the operator, and answer it only with the operator's answer from this conversation. Never answer it yourself, never claim the operator told you to, and never `hc send --force`.
 - Give reviewers the scope and the task text, never your conclusion. Before a read-only helper starts, and before any helper starts in a tree that holds uncommitted work outside its scope, record `~/.claude/skills/herdr-team/herdr-snapshot "<repo root>" > "{RUNS}/<name>.before"` (one line per changed, staged or untracked path: its index entry and a checksum of the file on disk). After its report, `~/.claude/skills/herdr-team/herdr-snapshot "<repo root>" | diff "{RUNS}/<name>.before" -` must show no change for a read-only helper, and none outside its scope for any other. Ignored files are not covered.
 - Reviews: {after every implementer task | only when the operator asks}, sized by the tiers in `review-rules.md` (impact and size; one reviewer per change by default; tier 0 is this session's own read of the diff and the tests, with no reviewer helper). The final reviewer reads the whole branch before merge, unless every task was tier 0 or 1 and the diff is under about 300 lines. Run each reviewer at its tier's effort: when the template's effort differs, launch it directly (`claude --model <the template's model> --effort <tier effort>`, keeping the template's `--settings`, `--disallowedTools` and `--append-system-prompt` flags and putting the template's body, the text after its frontmatter, before the task in a prompt file passed as `"$(cat <file>)"`, with this session's address written out in the report line (`~/.claude/skills/herdr-team/SKILL.md`, B1 step 4), through `hc run` like the template) instead of the template.
-- Review rules: `~/.claude/skills/herdr-team/review-rules.md`, named in every review task. Answer every finding in a disposition table; a fixed or closed blocker or major gets a re-review by the same reviewer, diff only, two rounds by default and three at most.
+- Review rules: `{REVIEW_RULES}`, named in every review task. Answer every finding in a disposition table; a fixed or closed blocker or major gets a re-review by the same reviewer, diff only, two rounds by default and three at most.
 - Helpers never commit or push. This session reviews and commits their changes.
 - A helper may always report to its parent terminal with `hc send`.
 - Herdr never closes a finished helper by itself. Close each one in the same step as accepting its work: `hc kill <t>; hc rm <t>`, only for helpers this session started. A helper kept on purpose (it owes another review round) is held instead: `hc label <t> herdr.hold="<reason>"`; release it with `hc label <t> herdr.hold=` and close it when the round is done. `~/.claude/skills/herdr-team/herdr-children` lists your helpers with their model and why one is still open (held, waiting for a usage limit, stopped on an API error, back as a shell after a restart), and names those that are done and not held. A helper that started helpers of its own closes them before it reports.
@@ -340,7 +353,7 @@ Stay open after answering: the parent may send follow-up questions.
 
 4. Write `profile.md` in this skill's folder, as labelled lines so A7 and
    A8 read it the same way (`Date:`, `Skill version:`, `CLAUDE.md:`,
-   `Versions:`, `Helpers at once:`, `Results folder:`, `Reviews:`,
+   `Versions:`, `Helpers at once:`, `Results folder:`, `Reviews:`, `Review rules:`,
    `Templates:` with the names separated by commas, `Backup:`, then the
    other answers and the table): the date, the skill version
    number from this file's title (such as 2.4.0, without any note after it), the `CLAUDE.md` path that holds the rules block,
@@ -356,11 +369,41 @@ Stay open after answering: the parent may send follow-up questions.
    at the end of a turn. It reads only and never closes anything. On a yes:
    copy `~/.claude/settings.json` to `settings.json.bak-<YYYYMMDD-HHMM>`, then
    add, without changing anything already there, this entry under both
-   `hooks.UserPromptSubmit` and `hooks.Stop` (create the lists if missing):
-   `{"hooks": [{"type": "command", "command": "<absolute path to
-   ~/.claude/skills/herdr-team/herdr-children-hook.py>", "timeout": 30}]}`.
+   `hooks.UserPromptSubmit` and `hooks.Stop` (create the lists if missing),
+   unless a command naming `herdr-children-hook` is already in that list
+   (then leave the list alone and say so):
+   `{"hooks": [{"type": "command", "command": "<GUARD>", "timeout": 30}]}`,
+   where `<GUARD>` is this exact text (the hook starts only in an
+   interactive session inside Herdr, so a Rex or headless session never runs
+   it):
+   `/bin/sh -c '[ -n "$HC_TERMINAL_ID" ] && [ "$CLAUDE_CODE_ENTRYPOINT" = cli ] || exit 0; exec "$HOME/.claude/skills/herdr-team/herdr-children-hook.py"'`.
    Show the diff. Hooks load when a Claude Code session starts, so sessions
    already running need a restart.
+7. Multiplexer detection (ask first; recommended, and shared with rex-team).
+   Explain: `agent-mux` tells each new Claude Code session whether it runs in
+   Herdr, in Rex or in neither, by checking that the terminal or pane the
+   environment names really runs this session (a variable alone can be
+   inherited), and adds one line such as `Multiplexer: herdr (...)` to the
+   session's context, so a session uses only the matching kit. rex-team ships
+   the same file and registers the same hook, and Claude Code runs an
+   identical hook command once. On a yes:
+   - Install: when `~/.local/share/agent-mux/agent-mux` is missing, or
+     `~/.local/share/agent-mux/agent-mux --version` prints an older version
+     than `~/.claude/skills/herdr-team/agent-mux --version`:
+     `mkdir -p ~/.local/share/agent-mux && install -m 755
+     ~/.claude/skills/herdr-team/agent-mux ~/.local/share/agent-mux/agent-mux`.
+     A newer installed copy is left alone.
+   - Register: back up `~/.claude/settings.json` as in step 6 and add, under
+     `hooks.SessionStart`, unless a command naming `agent-mux` is already
+     there: `{"hooks": [{"type": "command", "command": "<MUX>", "timeout":
+     10}]}`, where `<MUX>` is this exact text (the same in rex-team; keep
+     it identical so the hook runs once):
+     `/bin/sh -c 'f="$HOME/.local/share/agent-mux/agent-mux"; [ -x "$f" ] || exit 0; exec "$f" hook'`.
+     Show the diff.
+   - Check: `~/.local/share/agent-mux/agent-mux` prints `herdr (...)` here.
+   On a no: the hooks fall back to this folder's copy, but a session gets no
+   start line, and the gate in the rules block and Part B is checked by
+   running this folder's `agent-mux` instead.
 
 ### A6. Smoke test
 
@@ -428,7 +471,8 @@ back it up next to the original: `CLAUDE.md.bak-<YYYYMMDD-HHMM>`,
 
 1. Run the A1 checks.
 2. Rules block: build the A5 step 3 block with the answers in `profile.md`
-   ({N}, {RUNS} and the reviews choice). Take the `CLAUDE.md` path from `profile.md`;
+   ({N}, {RUNS}, {REVIEW_RULES} and the reviews choice; a profile without
+   `Review rules:` uses this folder's `review-rules.md`). Take the `CLAUDE.md` path from `profile.md`;
    when it is not recorded (every profile before 2.2.1), look for the
    `herdr-team` markers in `~/.claude/CLAUDE.md` and the repository's
    `CLAUDE.md` and ask which one. Show the diff against the text between the
@@ -462,7 +506,17 @@ back it up next to the original: `CLAUDE.md.bak-<YYYYMMDD-HHMM>`,
    OpenCode and `-open` commands are left alone.
 5. Close reminders: if `~/.claude/settings.json` does not name
    `herdr-children-hook.py` yet, offer A5 step 6, unless the A1 fields check
-   said missing. Talking helpers: when `~/.codex/rules/herdr.rules` names a
+   said missing. A command under either list that names
+   `herdr-children-hook` but does not start with the A5 step 6 guard: show
+   it next to the guarded command and replace that one command on a yes,
+   leaving everything else in the file as it is. No `hooks.SessionStart`
+   command naming `agent-mux`: offer A5 step 7. Talking helpers (2.5 names):
+   a setup made before 2.5 wrote `~/.codex/rules/herdr.rules` and
+   `~/.config/opencode/agents/herdr-helper.md`, names another install may
+   also use. Offer to write `herdr-team.rules` and `herdr-team-helper.md`
+   (`talking-helpers.md`) beside them and to use `--agent herdr-team-helper`
+   from now on; never move, change or delete the old files: say they may be
+   unused now and are the user's to remove. Then, when `~/.codex/rules/herdr-team.rules` names a
    `herdr-msg` outside this folder (the copy C2 step 1 installs), compare it
    with this folder's (`cmp`); when they differ, show both version lines and,
    on a yes, back the copy up and install the new one over it with
@@ -486,7 +540,7 @@ command or a step the user can ask for.
    fields the reminders need. Judge their results here; do not stop on a
    failure and do not offer a fix yet: each one is a row in the table.
    Outside Herdr (`$HC_TERMINAL_ID` empty) the hc fields row reads "not
-   checked (not in Herdr)", and items 2 to 12 still run.
+   checked (not in Herdr)", and items 2 to 13 still run.
 2. `profile.md`: present, and its skill version number against the number in
    this file's title.
    Older: the fix is `/herdr-team upgrade`.
@@ -513,10 +567,12 @@ command or a step the user can ask for.
    (it names `7577`), not by its name. WARN without one: kept Claude
    helpers come back as a shell; the fix is in `osc7577/README.md` in the
    repository.
-8. Talking helpers, when chosen: `~/.codex/rules/herdr.rules` names the
+8. Talking helpers, when chosen: `~/.codex/rules/herdr-team.rules` names the
    absolute path of an installed `herdr-msg` (WARN when that copy differs
    from this folder's, `cmp`: the fix is A7 step 5);
-   `~/.config/opencode/agents/herdr-helper.md` exists.
+   `~/.config/opencode/agents/herdr-team-helper.md` exists. A setup from
+   before 2.5 with only `herdr.rules` or `herdr-helper.md`: WARN, the fix is
+   A7 step 5.
 9. Live helpers: `~/.claude/skills/herdr-team/herdr-children` runs; list any
    helper waiting for a usage limit or stopped on an API error.
 10. The last ten lines of `~/.local/state/herdr-team/helper-hook.log`, when
@@ -526,11 +582,25 @@ command or a step the user can ask for.
     lists; a `family`, when given, is codex or opencode); name each one that
     does not and why. No `playbooks/` folder: OK, none saved.
 12. Rules block: the `CLAUDE.md` that `profile.md` names holds both
-    herdr-team markers, no `{N}`, `{RUNS}` or `{after every` left between
+    herdr-team markers, no `{N}`, `{RUNS}`, `{REVIEW_RULES}` or `{after every` left between
     them, and the results folder it names exists (WARN otherwise: the fix is
     A7 step 2, or `mkdir -p` for the folder).
+13. Multiplexer detection: `~/.local/share/agent-mux/agent-mux` exists and
+    is executable, its `--version` is not older than this folder's
+    `agent-mux --version` (WARN: the install in A5 step 7), a
+    `hooks.SessionStart` command in `~/.claude/settings.json` names
+    `agent-mux` (WARN without one: A5 step 7), and it prints `herdr` in
+    this session (FAIL on `rex`, `both` or `none` inside Herdr: show its
+    reason). The close-reminder commands from item 6 start with the A5 step
+    6 guard (WARN otherwise: A7 step 5).
 
 ## Part B: delegating a task
+
+Gate: this part runs only in a Herdr session, when the session start line says
+`Multiplexer: herdr` or `~/.local/share/agent-mux/agent-mux` (else this
+folder's `agent-mux`) prints `herdr`. `rex`: say so and use rex-team;
+`both`: ask the user which multiplexer to use; `none`: delegate with the
+Agent tool instead, and launch nothing through hc.
 
 ### B0. Playbooks
 
@@ -662,7 +732,8 @@ hc run --bg --json --keep --name "$HC_TERMINAL_ID-<short-name>" --cwd "<repo roo
    gate read-only helpers, and check that uncommitted work outside a
    helper's scope is unchanged, both with `herdr-snapshot` (rules block). Run reviews per the profile
    (tier 0: your own read of the diff, no reviewer helper), under
-   `review-rules.md`: name it in the task, answer every finding in its
+   the review rules (the profile's `Review rules:` path, this folder's
+   `review-rules.md` when none): name them in the task, answer every finding in its
    disposition table, and send a fixed or closed blocker or major back to the
    same reviewer as round 2 with `herdr-followup` (the diff since round 1, a new findings file, the
    table as claims to check); two rounds by default, three at most (and the
@@ -808,7 +879,8 @@ settles what is true.
 1. Write `<RUNS>/adv-<topic>/BRIEF.md`: the exact scope (files, a diff range,
    a plan), a numbered checklist, what is out of scope, a time box (10-15
    minutes; open-weight models get the narrowest checklist), the findings
-   format from `review-rules.md` (copy the file into this folder, since Codex
+   format from the review rules (the profile's `Review rules:` path, this
+   folder's `review-rules.md` when none; copy the file into this folder, since Codex
    and OpenCode may not read your skills folder, and name the copy), and a Talking
    section: after a first pass, send each peer your top findings and your
    findings file path, confirm or refute each of theirs once with evidence,

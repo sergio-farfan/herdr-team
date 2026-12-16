@@ -4,9 +4,9 @@
 #  File         : osc7577/claude-session-start.py
 #  Description  : SessionStart hook that tells herdr-core how to resume this Claude Code session (OSC 7577)
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-02
-#  Updated      : 2026-12-05
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -17,7 +17,8 @@ Sergio Farfan, 2 December 2026. Interim until Herdr's own Claude Code integratio
 through OSC 7577 (herdr-core issue #510); remove it then.
 
 - Acts only in a herdr-core terminal (HC_TERMINAL_ID and OSC7577_TOKEN set); does nothing
-  elsewhere, so Rex keeps using its own hook.
+  elsewhere, so Rex keeps using its own hook. With REX_BLOCK set as well, it acts only when
+  agent-mux confirms Herdr.
 - Reports the long-lived claude process (not this hook) on that process's own tty, signed as
   sha256(body + ":" + token), per the OSC 7577 spec revision 0.5.
 - Resume command: claude --resume <session id> plus the session-shaping flags it was started
@@ -68,8 +69,29 @@ def filtered(argv):
         i += 1
     return out
 
+def herdr_confirmed():
+    """True unless REX_BLOCK is also set and agent-mux does not say herdr: a Rex pane that
+    inherited Herdr's variables must not report a resume record to Herdr."""
+    if not os.environ.get("REX_BLOCK"):
+        return True
+    # the shared install, else herdr-team's own copy (A5 step 7 is optional). The same
+    # lookup is in herdr-children-hook.py, osc7577/osc7577.py and osc7577/claude-session-start.py
+    # (each runs standalone): change all three together.
+    for mux in (os.environ.get("AGENT_MUX_CMD"), os.path.expanduser("~/.local/share/agent-mux/agent-mux"),
+                os.path.expanduser("~/.claude/skills/herdr-team/agent-mux")):
+        if mux and os.path.isfile(mux) and os.access(mux, os.X_OK):
+            break
+    else:
+        return False
+    try:
+        r = subprocess.run([mux, "--quiet"], capture_output=True, text=True, timeout=12,
+                           stdin=subprocess.DEVNULL)
+        return r.stdout.strip() == "herdr"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
 def main():
-    if not os.environ.get("HC_TERMINAL_ID") or not os.environ.get("OSC7577_TOKEN"):
+    if not os.environ.get("HC_TERMINAL_ID") or not os.environ.get("OSC7577_TOKEN") or not herdr_confirmed():
         return
     data = json.load(sys.stdin)
     sid, cwd = data.get("session_id"), data.get("cwd") or os.getcwd()

@@ -5,9 +5,14 @@ Read by the herdr-team skill when the user chose Codex or OpenCode helpers
 profile (`{RUNS}` in SKILL.md), `<MSG>` the absolute path of the installed `herdr-msg`, `$SPACE` the
 Herdr space id from Part B.
 
-Before writing `~/.codex/rules/herdr.rules` or `~/.config/opencode/agents/herdr-helper.md`:
+Before writing `~/.codex/rules/herdr-team.rules` or `~/.config/opencode/agents/herdr-team-helper.md`:
 if the file exists, copy it to `<file>.bak-<YYYYMMDD-HHMM>`, show the
-difference, and write only after the user's yes.
+difference, and write only after the user's yes. These names are herdr-team's
+own (2.5): never write, change or delete another install's files, such as
+`~/.codex/rules/herdr.rules` or `~/.config/opencode/agents/herdr-helper.md`
+(the names before 2.5, which a private kit may also use), nor a
+`herdr-msg` that is not this folder's (step 1 below). Report such a file and
+leave it.
 
 ## C2. Codex helpers that talk
 
@@ -19,7 +24,12 @@ the sandbox.
 1. Install the messaging command:
    `mkdir -p ~/.local/bin && install -m 755 ~/.claude/skills/herdr-team/herdr-msg ~/.local/bin/herdr-msg`
    (or any folder on PATH). Use its absolute path below, written `<MSG>`.
-2. Write `~/.codex/rules/herdr.rules` (show it first, then write it):
+   When a `herdr-msg` is already there and `cmp` says it differs, look at its
+   header: one whose `Repository` line names herdr-team is an older copy of
+   this file (back it up and install over it on a yes); any other belongs to
+   another install: leave it and install as `~/.local/bin/herdr-team-msg`
+   instead.
+2. Write `~/.codex/rules/herdr-team.rules` (show it first, then write it):
 
 ```text
 prefix_rule(
@@ -29,7 +39,7 @@ prefix_rule(
 )
 ```
 
-   Check it: `codex execpolicy check --rules ~/.codex/rules/herdr.rules <MSG> parent hi`
+   Check it: `codex execpolicy check --rules ~/.codex/rules/herdr-team.rules <MSG> parent hi`
    must print `"decision":"allow"`, and the same check for `hc send t1 hi` must
    match no rule. A rules file in `~/.codex/rules/` applies to every Codex
    session of this user; `herdr-msg` itself refuses callers that are not inside
@@ -88,7 +98,7 @@ last matching rule wins; `policies` in the global config hard-deny on top
 chained command, so allowing `herdr-msg` does not let a second command ride
 along.
 
-1. Write `~/.config/opencode/agents/herdr-helper.md` (show it, then write it):
+1. Write `~/.config/opencode/agents/herdr-team-helper.md` (show it, then write it):
 
 ```markdown
 ---
@@ -140,7 +150,7 @@ EOF
 [ -s "$D/BRIEF.md" ] &&
 hc run --bg --json --keep --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
   --label herdr.space="$SPACE" -- opencode mini --standalone -m "<provider/model>" \
-  --agent herdr-helper --prompt "$(cat "$D/BRIEF.md")"
+  --agent herdr-team-helper --prompt "$(cat "$D/BRIEF.md")"
 ```
 
    `-m` takes `provider/model` (`opencode mini --help`, OpenCode 2.4.6): a

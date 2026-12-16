@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (2.5.0)
+
+- Herdr or Rex: new `agent-mux` (shared with rex-team), a SessionStart hook and a command that says whether the session runs in Herdr, in Rex, in both or in neither, after checking that the terminal or pane the environment names really runs this session. Setup installs it at `~/.local/share/agent-mux/agent-mux` and registers it once (A5 step 7); doctor checks it (item 13).
+- Every Herdr hook acts only in Herdr: setup registers the close-reminder hook behind a guard (`HC_TERMINAL_ID` set and an interactive session), and does not add it twice; `herdr-children-hook.py` 1.2.0 and the OSC 7577 Claude Code hook ask agent-mux before acting when `REX_BLOCK` is set as well. Upgrade offers the guarded command.
+- The rules block and Part B start with a gate (Herdr only; Rex: use rex-team; both: ask; none: the Agent tool); the skill description says Herdr sessions only.
+- Own names: the Codex rule is `~/.codex/rules/herdr-team.rules` and the OpenCode agent `herdr-team-helper`; setup never writes, changes or deletes another install's files (the pre-2.5 names, a `herdr-msg` that is not this folder's) and upgrade leaves the old files in place.
+- `herdr-wait-all` and `herdr-followup` 1.1.0 refuse a results folder inside rex-team's files.
+- Review rules: setup asks which rules file to use (`{REVIEW_RULES}`), so herdr-team and rex-team can share one; this folder's copy stays the fallback.
+- Tests: `test_agent_mux.py` (the same file in rex-team) and `test_isolation.py`.
+
 ## 2.4.0 (14 December 2026)
 
 - Failure reports: `herdr-helper-hook.py`, loaded only by helpers through `--settings helper-settings.json` in every Claude template. When a turn ends on an API error (StopFailure) it tells the parent with `hc send`: a claude.ai usage limit sets `herdr-team.limit=<reset>` and says what happens next: Claude Code 2.1.234 or later usually waits and continues after the reset, but opens a menu instead for a reset more than 24 hours away or with automatic continue off, so the note says when to send one follow-up; a gateway's spend limit is not treated as one. Any other error sets `herdr-team.stopped=<error>`; hc already tells the parent that the helper hit an error, so the hook sends its own note (pointing to the helper's screen) only for a helper launched with `--no-notify`. The `quota_auto_resume_fired`, `_stale` and `_disabled` notifications clear the limit and say whether the helper continued or needs one follow-up. A normal turn end clears both labels. The helper hook needs Claude Code 2.1.251 or later (setup and doctor check it). Hooks merge across settings levels, so the user's own hooks still run and `~/.claude/settings.json` is not touched.

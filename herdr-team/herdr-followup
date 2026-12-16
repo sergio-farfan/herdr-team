@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-followup
 #  Description  : Sends a follow-up to one of this terminal's helpers once it has finished its turn, moving a talking helper's old report aside first
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-12
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : bash  |  Python >= 3.9  |  hc (herdr-core)
@@ -33,6 +33,23 @@ usage() { sed -n '/^# Usage:/,/^# Exit:/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit
 if [ "${1:-}" = "--runs" ]; then [ $# -ge 2 ] || usage; RUNS="$2"; shift 2; fi
 [ $# -eq 2 ] && [ -n "$2" ] || usage
 [ -n "${HC_TERMINAL_ID:-}" ] || { echo "herdr-followup: HC_TERMINAL_ID is not set (not running inside Herdr)" >&2; exit 2; }
+# A results folder inside rex-team's files is refused (rex-team refuses Herdr's the same way).
+# realpath resolves links and ".." also for a folder that does not exist yet; macOS volumes
+# do not tell upper from lower case, so the comparison is in lower case.
+if [ -n "$RUNS" ] && [ -n "${HOME:-}" ]; then
+  if ! python3 -I -c '
+import os, sys
+runs, home = os.path.expanduser(sys.argv[1]), os.path.expanduser("~")
+for p in (os.path.abspath(runs), os.path.realpath(runs)):
+    for h in (home, os.path.realpath(home)):
+        for bad in ("/.local/state/rex-team", "/bin/rex", "/.config/rex-team"):
+            b = (h + bad).lower()
+            if p.lower() == b or p.lower().startswith(b + "/"):
+                sys.exit(1)
+' "$RUNS"; then
+    echo "herdr-followup: --runs points into rex-team files ($RUNS): refused" >&2; exit 2
+  fi
+fi
 # the agent programs hc names (herdr-msg and herdr-wait-all use the same list)
 INFO=$("$HC" ls --json | python3 -I -c '
 import json, sys

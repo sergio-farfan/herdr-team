@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-children-hook.py
 #  Description  : Claude Code UserPromptSubmit and Stop hook that reminds a Herdr parent to close finished helpers
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.2.0
 #  Created      : 2026-12-05
-#  Updated      : 2026-12-14
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -21,11 +21,34 @@
 #   herdr-children names under "attention"), never when
 #   stop_hook_active. Docs: https://code.claude.com/docs/en/hooks (checked 5 December 2026).
 # Any failure exits 0 silently. Does nothing outside Herdr or with no helper to close.
+# With REX_BLOCK set as well, it acts only when agent-mux confirms Herdr (an HC_TERMINAL_ID
+# inherited into a Rex pane must not make a Rex session act as a Herdr parent).
 import json, os, re, subprocess, sys, tempfile, time
 
 
+def herdr_confirmed():
+    """True unless REX_BLOCK is also set and agent-mux does not say herdr."""
+    if not os.environ.get("REX_BLOCK"):
+        return True
+    # the shared install, else herdr-team's own copy (A5 step 7 is optional). The same
+    # lookup is in herdr-children-hook.py, osc7577/osc7577.py and osc7577/claude-session-start.py
+    # (each runs standalone): change all three together.
+    for mux in (os.environ.get("AGENT_MUX_CMD"), os.path.expanduser("~/.local/share/agent-mux/agent-mux"),
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-mux")):
+        if mux and os.path.isfile(mux) and os.access(mux, os.X_OK):
+            break
+    else:
+        return False
+    try:
+        r = subprocess.run([mux, "--quiet"], capture_output=True, text=True, timeout=12,
+                           stdin=subprocess.DEVNULL)
+        return r.stdout.strip() == "herdr"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def main():
-    if not os.environ.get("HC_TERMINAL_ID"):
+    if not os.environ.get("HC_TERMINAL_ID") or not herdr_confirmed():
         return
     ev = json.load(sys.stdin)
     name = ev.get("hook_event_name")

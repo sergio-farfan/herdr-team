@@ -3,9 +3,9 @@
 #  File         : osc7577/osc7577.py
 #  Description  : Shared signing and reporting for the OSC 7577 agent hooks in herdr-core terminals
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.0.0
+#  Version      : 1.1.0
 #  Created      : 2026-12-03
-#  Updated      : 2026-12-05
+#  Updated      : 2026-12-16
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -18,7 +18,27 @@ def ps(field, pid):
     return subprocess.run(["ps", "-o", field + "=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
 
 def active():
-    return bool(os.environ.get("HC_TERMINAL_ID") and os.environ.get("OSC7577_TOKEN"))
+    if not (os.environ.get("HC_TERMINAL_ID") and os.environ.get("OSC7577_TOKEN")):
+        return False
+    if not os.environ.get("REX_BLOCK"):
+        return True
+    # Both multiplexers' variables: report only when agent-mux confirms Herdr, so a
+    # Rex pane that inherited Herdr's variables writes no resume record into Herdr.
+    # the shared install, else herdr-team's own copy (A5 step 7 is optional). The same
+    # lookup is in herdr-children-hook.py, osc7577/osc7577.py and osc7577/claude-session-start.py
+    # (each runs standalone): change all three together.
+    for mux in (os.environ.get("AGENT_MUX_CMD"), os.path.expanduser("~/.local/share/agent-mux/agent-mux"),
+                os.path.expanduser("~/.claude/skills/herdr-team/agent-mux")):
+        if mux and os.path.isfile(mux) and os.access(mux, os.X_OK):
+            break
+    else:
+        return False
+    try:
+        r = subprocess.run([mux, "--quiet"], capture_output=True, text=True, timeout=12,
+                           stdin=subprocess.DEVNULL)
+        return r.stdout.strip() == "herdr"
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 def find_owner(names, start=None):
     """Walk up from this process to the long-lived agent process whose name is in names."""
