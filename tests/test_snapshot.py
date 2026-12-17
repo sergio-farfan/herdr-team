@@ -4,9 +4,9 @@
 #  File         : tests/test_snapshot.py
 #  Description  : Unit tests for herdr-team/herdr-snapshot against scratch git repositories
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.2.0
 #  Created      : 2026-12-14
-#  Updated      : 2026-12-16
+#  Updated      : 2026-12-17
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9  |  git
@@ -182,6 +182,69 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertNotIn("Traceback", r.stderr)
         self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+
+
+    # 2.5.1: the gate's own git calls must not run a program the helper put in the repository config,
+    # and must never open a FIFO (review of rex-team 0.9.0, F6 and F9, 17 December 2026)
+    def run_snap(self):
+        return subprocess.run([SNAP, self.repo], capture_output=True, text=True, timeout=30)
+
+    def test_a_clean_filter_in_the_repo_config_is_refused_and_not_run(self):
+        marker = os.path.join(self.tmp.name, "FILTER-RAN")
+        self.write(".gitattributes", "tracked.txt filter=x\n")
+        self.git("config", "filter.x.clean", "touch '%s'; cat" % marker)
+        self.write("tracked.txt", "edited\n")
+        r = self.run_snap()
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("filter.x.clean", r.stderr)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_an_fsmonitor_in_the_repo_config_is_refused_and_not_run(self):
+        marker = os.path.join(self.tmp.name, "FSMONITOR-RAN")
+        script = os.path.join(self.tmp.name, "fsmon.sh")
+        with open(script, "w") as f:
+            f.write("#!/bin/sh\ntouch '%s'\n" % marker)
+        os.chmod(script, 0o755)
+        self.git("config", "core.fsmonitor", script)
+        r = self.run_snap()
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("core.fsmonitor", r.stderr)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_other_program_keys_are_refused(self):
+        for key, value in (("diff.x.textconv", "cat"), ("core.hooksPath", "/tmp"), ("core.sshCommand", "ssh-stub"),
+                           ("diff.external", "cat"), ("include.path", "/dev/null")):
+            self.git("config", key, value)
+            r = self.run_snap()
+            self.assertEqual(r.returncode, 2, key)
+            self.assertIn(key.lower(), r.stderr.lower())
+            self.git("config", "--unset", key)
+        self.assertEqual(self.run_snap().returncode, 0)
+
+    def test_the_user_config_is_not_read(self):
+        home = os.path.join(self.tmp.name, "home")
+        os.makedirs(home)
+        marker = os.path.join(self.tmp.name, "GLOBAL-RAN")
+        with open(os.path.join(home, ".gitconfig"), "w") as f:
+            f.write("[core]\n\tfsmonitor = touch '%s'; true\n" % marker)
+        self.write("tracked.txt", "edited\n")
+        r = subprocess.run([SNAP, self.repo], capture_output=True, text=True, timeout=30,
+                           env=dict(os.environ, HOME=home, XDG_CONFIG_HOME=home))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_an_untracked_fifo_does_not_hang_the_gate(self):
+        os.mkfifo(os.path.join(self.repo, "pipe"))
+        self.snap()  # git status does not list an untracked FIFO; the tracked case below is the one that hung
+
+    def test_a_tracked_file_swapped_for_a_fifo_is_named_not_opened(self):
+        os.remove(os.path.join(self.repo, "tracked.txt"))
+        os.mkfifo(os.path.join(self.repo, "tracked.txt"))
+        self.assertIn("special:fifo", self.snap())
+
+    def test_a_dangling_link_is_read_not_followed(self):
+        os.symlink("nowhere", os.path.join(self.repo, "dangling"))
+        self.assertIn("link:nowhere", self.snap())
 
 
 if __name__ == "__main__":

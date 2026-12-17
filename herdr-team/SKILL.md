@@ -5,7 +5,7 @@ argument-hint: "[setup | upgrade | tune | doctor | playbooks | playbook save <na
 disable-model-invocation: true
 ---
 
-# herdr-team, version 2.5.0 (16 December 2026)
+# herdr-team, version 2.5.1 (17 December 2026)
 
 Helper agents in Herdr: role templates for hc, a launcher (`herdr-launch`), waiting, follow-ups, closing, reviews. What changed in each version: `CHANGELOG.md` in the repository.
 

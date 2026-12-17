@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 (17 December 2026)
+
+- `herdr-snapshot` 1.2.0 (the same fixes as rex-team 0.9.0's snapshot, from its review): git runs with core.fsmonitor off, no hooks, no optional locks, and without the system and user git config; the repository's own config is read first, and a key that makes git run a program (`filter.*.clean`, `smudge` or `process`, `core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `diff.*.textconv` or `command`, `diff.external`, an include) is refused with exit 2 and one line naming it, since a helper can write that config and the gate's own `git status` would run it. Only regular files are opened: a FIFO, socket or device shows as `special:<kind>` (a tracked file swapped for a FIFO hung the gate), a link is read, not followed.
+- Tests: 258 (seven new snapshot tests, six of them red on 1.1.0).
+
 ## 2.5.0 (16 December 2026)
 
 - Herdr or Rex: new `agent-mux` (shared with rex-team), a SessionStart hook and a command that says whether the session runs in Herdr, in Rex, in both or in neither, after checking that the terminal or pane the environment names really runs this session. Setup installs it at `~/.local/share/agent-mux/agent-mux` and registers it once (A5 step 7); doctor checks it (item 13).
