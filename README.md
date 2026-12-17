@@ -94,7 +94,9 @@ herdr-core 0.1.23, Claude Code 2.1.349, macOS.
 - End to end, as printed, in scratch homes, each run by an agent that followed the text literally and logged every place it could not: a new setup followed by doctor on it and on a copy broken six ways (doctor caught all six); a 2.4.0 setup upgraded to 2.5.0 with a local rules line and an extra deny rule (both kept), then the smoke test live (`herdr-launch` and `herdr-wait-all`: the explorer reported with its model); playbooks and every launch kind as dry runs, checked against `claude`, `codex` and `opencode` help. The 24 minor and nit defects those runs found in the text were fixed.
 - Not run live in 2.5: the failure-report step (3b) of the smoke test from a fresh setup and a talking Codex or OpenCode helper (both unchanged since 2.4, where they ran live).
 
-## Known limits (2.5.0)
+## Known limits (2.5.1)
+
+- `herdr-snapshot` refuses a repository whose own config sets `core.hooksPath`, `core.fsmonitor`, a filter, a textconv, a diff command or an include, even when you set it yourself (for example a hooks folder or a Git LFS filter): the gate cannot tell your setting from a helper's. Run the diff gate by hand there (`git status` and `git diff`), or move the setting to your user config, which the snapshot does not read.
 
 - `herdr-wait-all --budget` caps each `hc wait` slice, but the listings between slices can add about a minute: give the shell call a timeout of the budget plus 60 seconds.
 - The helper hook runs asynchronously, so two events close together can, in a narrow window, leave the older event's label (not reproduced).

@@ -235,7 +235,8 @@ class SnapshotTest(unittest.TestCase):
 
     def test_an_untracked_fifo_does_not_hang_the_gate(self):
         os.mkfifo(os.path.join(self.repo, "pipe"))
-        self.snap()  # git status does not list an untracked FIFO; the tracked case below is the one that hung
+        out = self.snap()  # git status does not list an untracked FIFO; the tracked case below is the one that hung
+        self.assertNotIn('"pipe"', out)
 
     def test_a_tracked_file_swapped_for_a_fifo_is_named_not_opened(self):
         os.remove(os.path.join(self.repo, "tracked.txt"))

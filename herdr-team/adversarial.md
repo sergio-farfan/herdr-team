@@ -1,4 +1,4 @@
-# herdr-team: adversarial review (version 2.5.0)
+# herdr-team: adversarial review (version 2.5.1)
 
 Read by the herdr-team skill for `/herdr-team review <scope>`. The gate in SKILL.md Part B applies: Herdr sessions only. `<RUNS>` is the profile's `Results folder:`; launches use `~/.claude/skills/herdr-team/herdr-launch` (SKILL.md, B1 step 4).
 

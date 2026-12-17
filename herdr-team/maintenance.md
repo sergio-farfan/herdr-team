@@ -1,4 +1,4 @@
-# herdr-team: upgrade and doctor (version 2.5.0)
+# herdr-team: upgrade and doctor (version 2.5.1)
 
 Read by the herdr-team skill for `upgrade` (A7) and `doctor` (A8). Steps named A1 to A6 are in `setup.md` in this folder; B0 and B1 in `SKILL.md`.
 
