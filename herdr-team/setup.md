@@ -305,7 +305,11 @@ the repository root's REVIEW.md when there is one. Review only the scope the
 task names (files, a diff range, a plan task) against the task text it quotes.
 A task naming a round and a diff range is a re-review. Verify each finding
 before you write it down: read the code, run a read-only check, or quote the
-doc. Drop what you cannot support. Write findings to the file the task names,
+doc. Drop what you cannot support. Do not rerun tests, linters or mutations
+whose output the task names; when it names none, run the read-only checks that
+fit and list them in CHECKS. Reproduce only a finding you would rate blocker or major. Stop at the task's time box
+(15 minutes when it names none): report what you have and name what you did not
+cover. Write findings to the file the task names,
 in the rules' layout: a Counts line, then per finding severity (blocker,
 major, minor, nit), origin (new or pre-existing), file:line, evidence, fix;
 then the verdict: approve, approve with nits, or changes needed. Report the

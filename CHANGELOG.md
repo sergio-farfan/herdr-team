@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `herdr-launch` 1.1.1: Codex and OpenCode helpers are told to end their turn after the report instead of waiting. A Codex helper took "wait" as a sleep loop and stayed `working` for up to 31 minutes after its report, which held up a parent waiting for all its helpers.
+- Reviewer templates (setup.md): a reviewer does not rerun tests, linters or mutations whose output the task names, reproduces only a blocker or major, and stops at the time box (15 minutes by default). Review rules: the session that owns the change runs the tests first and names their output, and treats what a reviewer did not cover as not reviewed.
+- SKILL.md and adversarial.md take the size and the reviewers of a tier 3 change from the review rules file the profile names.
+
 ## 2.5.1 (17 December 2026)
 
 - `herdr-snapshot` 1.2.0 (the same fixes as rex-team 0.9.0's snapshot, from its review): git runs with core.fsmonitor off, no hooks, no optional locks, and without the system and user git config; the repository's own config is read first, and a key that makes git run a program (`filter.*.clean`, `smudge` or `process`, `core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, `diff.*.textconv` or `command`, `diff.external`, an include) is refused with exit 2 and one line naming it, since a helper can write that config and the gate's own `git status` would run it. Only regular files are opened: a FIFO, socket or device shows as `special:<kind>` (a tracked file swapped for a FIFO hung the gate), a link is read, not followed.

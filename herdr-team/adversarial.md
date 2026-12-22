@@ -4,8 +4,8 @@ Read by the herdr-team skill for `/herdr-team review <scope>`. The gate in SKILL
 
 ## Part E: adversarial review (`review <scope>`)
 
-When the operator asks, or at tier 3 (`review-rules.md`: a production
-change over about 300 changed lines). Two or three reviewers from different model
+When the operator asks, or at tier 3 (the review rules set
+its size). Two or three reviewers from different model
 families review the same scope, challenge each other, and this session
 settles what is true.
 
@@ -25,12 +25,14 @@ settles what is true.
    Each writes to its own findings file, named in the brief: a Claude
    reviewer `<RUNS>/adv-<topic>/findings-<name>.md`, a Codex or OpenCode
    reviewer `<RUNS>/<name>/result.md` (it may write only in its own folder). At tier 3, whether the tier or the
-   operator asked for it, the Claude reviewer is the large-tier reviewer at
-   high (`review-rules.md`): `reviewer-large` when the profile has it, else
+   operator asked for it, the reviewers are the ones the review rules name
+   (the profile's `Review rules:` path). When they name the large-tier reviewer
+   (this folder's `review-rules.md` does) or none, the Claude reviewer is
+   `reviewer-large` at high when the profile has it, else
    `herdr-launch --model <the large tier's model> --effort high reviewer ...`
    (SKILL.md, B1 step 4; the large tier from the profile's table). Outside tier 3, when the operator asked: the
-   reviewer template unless the operator names another. When the large tier
-   or a second family is not available, the tier-3 review is incomplete:
+   reviewer template unless the operator names another. When a reviewer
+   the rules name, or a second family, is not available, the tier-3 review is incomplete:
    say so, name what is missing, and let the operator decide.
 3. Collect (SKILL.md, B1 step 5; `talking-helpers.md` C3 for OpenCode). A reviewer past its time box
    with no progress gets stopped, not waited on.

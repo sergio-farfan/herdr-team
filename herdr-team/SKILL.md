@@ -110,7 +110,7 @@ upgrade that copies new skill files over this folder keeps them.
 | A hard, cross-cutting change | implementer with `--model <largest> --effort high` |
 | Check one task's diff | reviewer (`--effort high` when the tier asks for high) |
 | Check the whole branch before merge | reviewer-final (mid tier, high effort; skipped when every task was tier 0 or 1 and the diff is under about 300 lines) |
-| A production change over about 300 lines | reviewer-large plus a second family (`adversarial.md`) |
+| A tier 3 change (the review rules set the size) | the reviewers those rules name; when they name none, reviewer-large plus a second family (`adversarial.md`) |
 | A question that needs official docs | researcher |
 | Design before code | this session plans; a planner only when the user asks; implementers only for parts that can run in parallel |
 | How do I configure Claude Code to... | guide |

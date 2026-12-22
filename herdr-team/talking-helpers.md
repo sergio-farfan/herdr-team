@@ -76,8 +76,8 @@ hc run --bg --json --keep --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
    where <to> is parent or a peer's name; the text does not start with ! or /.
    Messages from your parent arrive inside <hc from=...>. Write files only in
    <D>; your result file is <D>/result.md and your JSON report is exactly
-   <D>/report.json. Report with <MSG> parent when done or stuck, then wait for
-   follow-ups."
+   <D>/report.json. Report with <MSG> parent when done or stuck, then end your
+   turn; do not sleep or poll: a follow-up or a peer's message starts a new turn."
    `--no-daemon` is a top-level Codex flag, required under hc (`hc --skill`).
    `-a never` means no approval prompts: anything outside the sandbox other
    than `herdr-msg` is refused.
