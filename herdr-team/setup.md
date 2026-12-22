@@ -1,4 +1,4 @@
-# herdr-team: setup (version 2.5.1)
+# herdr-team: setup (version 2.5.2)
 
 Read by the herdr-team skill for `setup` and `tune`. Writes nothing before A5 and the user's yes. Paths: the skill folder is `~/.claude/skills/herdr-team/`; `<RUNS>` is the results folder (an absolute path).
 
@@ -362,7 +362,7 @@ Stay open after answering: the parent may send follow-up questions.
 
 4. Write `profile.md` in this skill's folder, as labelled lines so the
    scripts, A7 and A8 read it the same way: `Date:`, `Skill version:`
-   (2.5.1), `CLAUDE.md:` (the path, or none), `Versions:`, `Prefix:`
+   (2.5.2), `CLAUDE.md:` (the path, or none), `Versions:`, `Prefix:`
    (may be empty), `Helpers at once:`, `Shared limit:` (none, or the other
    kit), `Results folder:` (absolute), `Reviews:`, `Review rules:`
    (absolute), `Panes per tab:`, `Wait budget:`, `Records folder:`,

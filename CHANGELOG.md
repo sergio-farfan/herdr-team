@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.5.2 (22 December 2026)
 
 - `herdr-launch` 1.1.1: Codex and OpenCode helpers are told to end their turn after the report instead of waiting. A Codex helper took "wait" as a sleep loop and stayed `working` for up to 31 minutes after its report, which held up a parent waiting for all its helpers.
 - Reviewer templates (setup.md): a reviewer does not rerun tests, linters or mutations whose output the task names, reproduces only a blocker or major, and stops at the time box (15 minutes by default). Review rules: the session that owns the change runs the tests first and names their output, and treats what a reviewer did not cover as not reviewed.
+- Upgrade (A7 step 5c) offers the new reviewer text to a setup made with an earlier version.
 - SKILL.md and adversarial.md take the size and the reviewers of a tier 3 change from the review rules file the profile names.
 
 ## 2.5.1 (17 December 2026)

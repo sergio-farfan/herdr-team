@@ -1,4 +1,4 @@
-# herdr-team: upgrade and doctor (version 2.5.1)
+# herdr-team: upgrade and doctor (version 2.5.2)
 
 Read by the herdr-team skill for `upgrade` (A7) and `doctor` (A8). Steps named A1 to A6 are in `setup.md` in this folder; B0 and B1 in `SKILL.md`.
 
@@ -96,6 +96,11 @@ back it up next to the original: `CLAUDE.md.bak-<YYYYMMDD-HHMM>`,
    20-minute rule and the report shape with `report.json`). A template for
    `reviewer-large` without a role part: add the reviewer role part.
    Codex, OpenCode and `-open` commands are left alone.
+5c. Reviewer templates (2.5.2): for every Claude reviewer template in
+   `profile.md` whose body does not say "Do not rerun tests", show the A5
+   reviewer role text (setup.md) next to it and, on a yes, add the sentences
+   from "Do not rerun tests" to "name what you did not cover", keeping every
+   line the user added.
 6. In `profile.md`, set `Skill version:` to the new number (add the line
    when the profile has none) and add `Upgraded: <date> (from <old
    version>)`; keep the setup `Date:`.
