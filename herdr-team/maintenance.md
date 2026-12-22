@@ -100,7 +100,8 @@ back it up next to the original: `CLAUDE.md.bak-<YYYYMMDD-HHMM>`,
    `profile.md` whose body does not say "Do not rerun tests", show the A5
    reviewer role text (setup.md) next to it and, on a yes, add the sentences
    from "Do not rerun tests" to "name what you did not cover", keeping every
-   line the user added.
+   line the user added. A body without "blast radius": offer the clause about
+   it from the same role text.
 6. In `profile.md`, set `Skill version:` to the new number (add the line
    when the profile has none) and add `Upgraded: <date> (from <old
    version>)`; keep the setup `Date:`.

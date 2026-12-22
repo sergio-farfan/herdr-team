@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Review rules and reviewer templates: a blocker or major also states its blast radius (what breaks, for whom, and whether it can be undone). Upgrade step 5c offers it to an existing setup.
+
 ## 2.5.2 (22 December 2026)
 
 - `herdr-launch` 1.1.1: Codex and OpenCode helpers are told to end their turn after the report instead of waiting. A Codex helper took "wait" as a sleep loop and stayed `working` for up to 31 minutes after its report, which held up a parent waiting for all its helpers.

@@ -311,7 +311,9 @@ fit and list them in CHECKS. Reproduce only a finding you would rate blocker or 
 (15 minutes when it names none): report what you have and name what you did not
 cover. Write findings to the file the task names,
 in the rules' layout: a Counts line, then per finding severity (blocker,
-major, minor, nit), origin (new or pre-existing), file:line, evidence, fix;
+major, minor, nit), origin (new or pre-existing), file:line, evidence, fix,
+and for a blocker or major its blast radius (what breaks, for whom, and
+whether it can be undone);
 then the verdict: approve, approve with nits, or changes needed. Report the
 verdict, the counts per severity and the path.
 
