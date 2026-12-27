@@ -68,8 +68,8 @@ hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -c 'import json,sys; t=sys
   `hc wait --children all --timeout 100` instead of `herdr-wait-all`, and
   say why.
 - Linux: `herdr-msg` and Codex helpers were tested on one Ubuntu machine
-  (26 December 2026); OpenCode helpers were not. Without `herdr-app` the
-  launcher opens each helper in its own tab and `Panes per tab:` does not
+  (26 December 2026); OpenCode helpers were not. Without `herdr-app`, or while
+  no Herdr window is open, the launcher opens each helper in its own tab and `Panes per tab:` does not
   apply. Windows is not supported.
 - Template names: when any of the default names (explorer,
   implementer-lite, implementer, reviewer, reviewer-final, reviewer-large,

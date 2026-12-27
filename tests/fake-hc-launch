@@ -4,7 +4,7 @@
 #  File         : tests/fake-hc-launch
 #  Description  : Test stand-in for hc and herdr-app, for herdr-launch (templates, run, ls, window layout)
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.2.0
+#  Version      : 1.3.0
 #  Created      : 2026-12-16
 #  Updated      : 2026-12-26
 #  License      : MIT (see LICENSE)
@@ -21,6 +21,7 @@
 #   "first_message": {"sent": false, "reason": ""} put into the reply of hc run for a template launch
 #   "run_exit": N                                  hc run exits N
 #   "app_ls_fail_after": N                         herdr-app ls fails (exit 1) from its (N+1)th call on
+#   "app_ls_no_window": "<reason>"                 herdr-app ls finds no window: exit 2 and the message of herdr-app 0.1.21
 # hc run puts the new terminal (address t1<n>) into the tab named by --label herdr.tab=, else into a
 # new unnamed tab; herdr-app do tab.rename names a tab.
 import json, os, sys
@@ -46,6 +47,9 @@ if app:
     if cmd == "ls":
         data["_app_ls"] = data.get("_app_ls", 0) + 1
         save()
+        if "app_ls_no_window" in data:
+            print("herdr-app: no Herdr window at /h/.config/herdr-app/herdr-app.sock: " + data["app_ls_no_window"], file=sys.stderr)
+            sys.exit(2)
         if "app_ls_fail_after" in data and data["_app_ls"] > data["app_ls_fail_after"]:
             print("fake herdr-app ls failure", file=sys.stderr)
             sys.exit(1)

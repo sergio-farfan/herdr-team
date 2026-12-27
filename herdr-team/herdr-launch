@@ -6,7 +6,7 @@
 #                 OpenCode helper) as a child of this session, inside this session's Herdr
 #                 space and its "<tN> agents" tabs with a pane cap, and appends the report line
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.2.0
+#  Version      : 1.2.1
 #  Created      : 2026-12-16
 #  Updated      : 2026-12-26
 #  License      : MIT (see LICENSE)
@@ -46,8 +46,8 @@
 # Tabs: a helper joins the first of this session's agents tabs ("<tN> agents", "<tN> agents 2", ...)
 #   with fewer panes than the cap; when all are full it opens the next one and names it. Panes are
 #   counted as the window shows them, so a finished helper counts until hc rm closes its pane.
-#   When herdr-app is not on PATH (a machine that runs only hc) the space comes from this terminal's herdr.space label:
-#   each helper opens in its own tab, unnamed, and the cap does not apply.
+#   When herdr-app is not on PATH (a machine that runs only hc) or no Herdr window is open, the space comes from this
+#   terminal's herdr.space label: each helper opens in its own tab, unnamed, and the cap does not apply.
 # Parallel launches are safe: a per-session lock covers choosing the tab, the launch and the naming
 #   (a lock older than 5 minutes is broken by renaming it away, never by removing it in place).
 # A --cwd or --out inside rex-team's files (~/.local/state/rex-team, ~/bin/rex, ~/.config/rex-team) is refused.
@@ -527,16 +527,26 @@ def main():
 
 def launch(hc, app, me, name, cwd, keep, argv, kind, oneshot, out, cap):
     poll = float(os.environ.get("HERDR_LAUNCH_POLL", "1"))
-    window = shutil.which(app[0]) is not None
+    window, why, shown = shutil.which(app[0]) is not None, "%s not found" % app[0], {}
     if window:
-        space, tab, newname = pick_tab(run_json(app + ["ls"], "herdr-app ls"), me, me + " agents", cap)
+        try:
+            shown = run_json(app + ["ls"], "herdr-app ls", fatal=False)
+        except JsonFail as e:
+            # terminals outlive the window, so a session can launch helpers while it is closed (no socket,
+            # or one nobody listens on); any other failure stays an error, since a window may be open
+            # and its tabs and pane cap would be ignored
+            if not re.search(r"no Herdr window at .*: (No such file or directory|Connection refused) \(os error", str(e)):
+                die(str(e), 1)
+            window, why = False, "no Herdr window is open"
+    if window:
+        space, tab, newname = pick_tab(shown, me, me + " agents", cap)
     else:
         got = run_json(hc + ["get", me, "--json"], "hc get")
         space, tab, newname = (got.get("labels") or {}).get("herdr.space"), None, None
     if space is None:
         die("terminal %s is not in any Herdr space" % me, 1)
     if not window:
-        print("%s: note: %s not found: the helper opens in its own tab, and Panes per tab does not apply" % (ME_TOOL, app[0]), file=sys.stderr)
+        print("%s: note: %s: the helper opens in its own tab, and Panes per tab does not apply" % (ME_TOOL, why), file=sys.stderr)
     labels = ["--label", "herdr.space=" + space]
     if tab:
         labels += ["--label", "herdr.tab=" + tab]

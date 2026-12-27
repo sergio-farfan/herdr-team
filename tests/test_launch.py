@@ -4,7 +4,7 @@
 #  File         : tests/test_launch.py
 #  Description  : Unit tests for herdr-team/herdr-launch against tests/fake-hc-launch (hc and herdr-app stub)
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.2.0
+#  Version      : 1.3.0
 #  Created      : 2026-12-16
 #  Updated      : 2026-12-26
 #  License      : MIT (see LICENSE)
@@ -254,6 +254,27 @@ class Tabs(Base):
         self.assertIn("not found: the helper opens in its own tab", r.stderr)
         self.assertFalse([c for c in self.calls() if c[:1] == ["app"]])
 
+    def test_with_no_window_open_the_space_comes_from_hc(self):
+        # the two messages herdr-app 0.1.21 gives: never opened, and a socket left by a closed window
+        for i, reason in enumerate(("No such file or directory (os error 2)", "Connection refused (os error 61)")):
+            with self.subTest(reason):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                self.set_data(app_ls_no_window=reason, get={"address": "t1", "labels": {"herdr.space": "sp9", "herdr.tab": "tbmain"}})
+                r = self.launch("explorer", "a%d" % i, "t")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.labels(), ["herdr.space=sp9"])
+                self.assertIn("no Herdr window is open: the helper opens in its own tab", r.stderr)
+                self.assertNotIn("warning", r.stderr)
+                self.assertEqual([c for c in self.calls() if c[0] == "app"], [["app", "ls"]])
+
+    def test_with_no_window_and_no_space_label_nothing_starts(self):
+        self.set_data(app_ls_no_window="No such file or directory (os error 2)", get={"labels": {}})
+        r = self.launch("explorer", "a", "t")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("not in any Herdr space", r.stderr)
+        self.assertFalse([c for c in self.calls() if c[0] == "run"])
+
     def test_without_herdr_app_and_space_label_nothing_starts(self):
         for got in ({}, {"labels": {}}, {"labels": None}):
             self.set_data(get=got)
@@ -265,6 +286,14 @@ class Tabs(Base):
     def test_a_failing_herdr_app_is_still_exit_1(self):
         self.set_data(app_ls_fail_after=0, get={"labels": {"herdr.space": "sp9"}})
         self.assertEqual(self.launch("explorer", "a", "t").returncode, 1)
+        self.assertFalse([c for c in self.calls() if c[:1] == ["run"]])
+
+    def test_a_window_this_process_may_not_reach_is_still_exit_1(self):
+        # herdr-app 0.1.21 starts this message like the one for a closed window
+        self.set_data(app_ls_no_window="Permission denied (os error 13)", get={"labels": {"herdr.space": "sp9"}})
+        r = self.launch("explorer", "a", "t")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Permission denied", r.stderr)
         self.assertFalse([c for c in self.calls() if c[:1] == ["run"]])
 
     def test_hc_run_failure_is_exit_1(self):
