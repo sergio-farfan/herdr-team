@@ -4,9 +4,9 @@
 #  File         : osc7577/claude-session-start.py
 #  Description  : SessionStart hook that tells herdr-core how to resume this Claude Code session (OSC 7577)
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.2.0
 #  Created      : 2026-12-02
-#  Updated      : 2026-12-16
+#  Updated      : 2026-12-26
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -22,7 +22,8 @@ through OSC 7577 (herdr-core issue #510); remove it then.
 - Reports the long-lived claude process (not this hook) on that process's own tty, signed as
   sha256(body + ":" + token), per the OSC 7577 spec revision 0.5.
 - Resume command: claude --resume <session id> plus the session-shaping flags it was started
-  with, read exactly from hc (not ps). Prompts and session pickers are dropped; -p/--print
+  with, read exactly from hc (not ps), or from /proc when hc still shows the "sh -c" that
+  started a template (Linux). Prompts and session pickers are dropped; -p/--print
   sessions and sessions started with a flag not listed here are not reported (no resume).
 Test: OSC7577_DRYRUN=1 prints the command instead of sending it.
 """
@@ -38,8 +39,34 @@ KEEP = {  # flag -> number of values
 DROP = {"--continue": 0, "-c": 0, "--resume": "optional", "-r": "optional", "--fork-session": 0, "--session-id": 1}
 NEVER = {"-p", "--print"}
 
+SHELLS = ("sh", "dash", "bash")  # what "sh -c <template command>" may show as
+
 def ps(field, pid):
     return subprocess.run(["ps", "-o", field + "=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+
+def proc_argv(pid):
+    """A process's exact command line from /proc (Linux), else None."""
+    try:
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    return [os.fsdecode(a) for a in raw.split(b"\0")[:-1]] or None
+
+def exact_argv(t, pid):
+    """This claude's exact command line, or None. t is the terminal as hc get prints it."""
+    for cand in (t.get("foreground") or {}, t):
+        if cand.get("pid") == pid and os.path.basename((cand.get("argv") or [""])[0]) == "claude":
+            return cand["argv"]
+    # hc runs a template's command through sh -c. dash (sh on Debian and Ubuntu) stays as the
+    # terminal's main process with claude as its child; after an exec, hc can still show the shell.
+    argv = t.get("argv") or [""]
+    if os.path.basename(argv[0]) in SHELLS and argv[1:2] == ["-c"] and t.get("pid") \
+            and (t["pid"] == pid or ps("ppid", pid) == str(t["pid"])):
+        own = proc_argv(pid)
+        if own and os.path.basename(own[0]) == "claude":
+            return own
+    return None
 
 def filtered(argv):
     out, i = [], 1
@@ -106,10 +133,8 @@ def main():
             return
     hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc")
     t = json.loads(subprocess.run([hc, "get", os.environ["HC_TERMINAL_ID"], "--json"], capture_output=True, text=True).stdout or "{}")
-    for cand in (t.get("foreground") or {}, t):
-        if cand.get("pid") == pid and os.path.basename((cand.get("argv") or [""])[0]) == "claude":
-            argv = cand["argv"]; break
-    else:
+    argv = exact_argv(t, pid)
+    if argv is None:
         return  # cannot read this claude's exact command line: do not resume
     flags = filtered(argv)
     if flags is None:

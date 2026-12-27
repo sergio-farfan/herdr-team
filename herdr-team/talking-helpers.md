@@ -73,7 +73,9 @@ hc run --bg --json --keep --name "$HC_TERMINAL_ID-<name>" --cwd "<repo root>" \
 
    MESSAGING, appended to the task: "hc send does not work in your sandbox.
    Wherever these instructions say hc send, run <MSG> <to> '<text>' instead,
-   where <to> is parent or a peer's name; the text does not start with ! or /.
+   where <to> is parent or a peer's name; the text does not start with ! or /
+   and has no single quote inside it (with one, Codex no longer matches the rule, runs the
+   command in its sandbox, and it fails with "cannot open core start lock").
    Messages from your parent arrive inside <hc from=...>. Write files only in
    <D>; your result file is <D>/result.md and your JSON report is exactly
    <D>/report.json. Report with <MSG> parent when done or stuck, then end your

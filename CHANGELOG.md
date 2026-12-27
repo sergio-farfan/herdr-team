@@ -3,6 +3,12 @@
 ## Unreleased
 
 - Review rules and reviewer templates: a blocker or major also states its blast radius (what breaks, for whom, and whether it can be undone). Upgrade step 5c offers it to an existing setup.
+- `herdr-launch` 1.2.0 works on a machine without `herdr-app`: it takes the space from this terminal's `herdr.space` label, says so, and opens each helper in its own tab (no pane cap). A `herdr-app` that is there but fails is still exit 1. `--model` and `--effort` drop a leading `exec` in a template's command.
+- `osc7577/claude-session-start.py` 1.2.0: a Claude helper started from a template resumes on Linux, where dash stays as the terminal's main process (exact command line from `/proc`).
+- Codex helpers are told to put no single quote inside a `herdr-msg` text (`herdr-launch`, `talking-helpers.md`): with one, Codex runs the command in its sandbox and it fails.
+- README, `osc7577/README.md` and setup: what was checked on Linux, and that Codex 0.180.0 does not give its hooks `OSC7577_TOKEN`, so `codex-resumable` is the way to resume Codex there.
+- `herdr-msg` 2.2.1: only its header changed (tested on Linux).
+- Tests: `test_resume_hook.py` (new) and five launch tests.
 
 ## 2.5.2 (22 December 2026)
 

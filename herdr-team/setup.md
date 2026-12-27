@@ -67,8 +67,10 @@ hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -c 'import json,sys; t=sys
   `herdr-children` (tested on 0.1.23). Skip A5 step 6, wait with
   `hc wait --children all --timeout 100` instead of `herdr-wait-all`, and
   say why.
-- Not macOS (`uname`): say that `herdr-msg` is tested on macOS only (it uses
-  `ps -E` and `env -S`); Codex and OpenCode helpers may need changes.
+- Linux: `herdr-msg` and Codex helpers were tested on one Ubuntu machine
+  (26 December 2026); OpenCode helpers were not. Without `herdr-app` the
+  launcher opens each helper in its own tab and `Panes per tab:` does not
+  apply. Windows is not supported.
 - Template names: when any of the default names (explorer,
   implementer-lite, implementer, reviewer, reviewer-final, reviewer-large,
   researcher, planner, guide) is already taken, the prefix `team-` is the

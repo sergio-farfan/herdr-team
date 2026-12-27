@@ -4,9 +4,9 @@
 #  File         : tests/test_launch.py
 #  Description  : Unit tests for herdr-team/herdr-launch against tests/fake-hc-launch (hc and herdr-app stub)
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.1.0
+#  Version      : 1.2.0
 #  Created      : 2026-12-16
-#  Updated      : 2026-12-16
+#  Updated      : 2026-12-26
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -246,6 +246,27 @@ class Tabs(Base):
         self.assertEqual(r.returncode, 1)
         self.assertFalse([c for c in self.calls() if c[:1] == ["run"]])
 
+    def test_without_herdr_app_the_space_comes_from_hc(self):
+        self.set_data(get={"address": "t1", "labels": {"herdr.space": "sp9", "herdr.tab": "tbmain"}})
+        r = self.launch("explorer", "a", "t", env={"HERDR_APP": os.path.join(self.tmp.name, "no-herdr-app")})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.labels(), ["herdr.space=sp9"])
+        self.assertIn("not found: the helper opens in its own tab", r.stderr)
+        self.assertFalse([c for c in self.calls() if c[:1] == ["app"]])
+
+    def test_without_herdr_app_and_space_label_nothing_starts(self):
+        for got in ({}, {"labels": {}}, {"labels": None}):
+            self.set_data(get=got)
+            r = self.launch("explorer", "a", "t", env={"HERDR_APP": os.path.join(self.tmp.name, "no-herdr-app")})
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("not in any Herdr space", r.stderr)
+        self.assertFalse([c for c in self.calls() if c[:1] == ["run"]])
+
+    def test_a_failing_herdr_app_is_still_exit_1(self):
+        self.set_data(app_ls_fail_after=0, get={"labels": {"herdr.space": "sp9"}})
+        self.assertEqual(self.launch("explorer", "a", "t").returncode, 1)
+        self.assertFalse([c for c in self.calls() if c[:1] == ["run"]])
+
     def test_hc_run_failure_is_exit_1(self):
         self.set_data(run_exit=1)
         self.assertEqual(self.launch("explorer", "a", "t").returncode, 1)
@@ -381,6 +402,13 @@ class Override(Base):
         c = self.run_call()
         self.assertEqual(c[c.index("--") + 1:][:3], ["claude", "--model", "m"])
 
+    def test_override_drops_a_leading_exec(self):
+        # exec is a shell word: hc runs the override without a shell
+        self.set_data(templates=[{"name": "explorer", "command": "exec " + CMD}])
+        self.launch("--model", "opus", "explorer", "a", "t")
+        c = self.run_call()
+        self.assertEqual(c[c.index("--") + 1:][:3], ["claude", "--model", "opus"])
+
     def test_no_override_passes_template_name(self):
         self.launch("explorer", "a", "t")
         c = self.run_call()
@@ -409,6 +437,11 @@ class Talking(Base):
             brief = f.read()
         self.assertIn("run '/x y/herdr-msg' <to> '<text>'", brief)
         self.assertIn("Message them directly with '/x y/herdr-msg' <name>", brief)
+
+    def test_codex_is_told_to_keep_single_quotes_out_of_messages(self):
+        self.launch("codex", "c", "review it")
+        with open(os.path.join(self.runs, "c", "BRIEF.md")) as f:
+            self.assertIn("no single quote inside it", f.read())
 
     def test_codex_effort_by_role(self):
         self.assertIn("model_reasoning_effort=medium", self.launch("--dry-run", "--role", "explorer", "codex", "c", "t").stdout)

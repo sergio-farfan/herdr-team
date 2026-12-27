@@ -4,9 +4,9 @@
 #  File         : herdr-team/herdr-msg
 #  Description  : Lets sandboxed helpers (Codex, OpenCode) message their parent, peers and children through herdr-core
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 2.2.0
+#  Version      : 2.2.1
 #  Created      : 2026-11-24
-#  Updated      : 2026-12-16
+#  Updated      : 2026-12-26
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -33,9 +33,9 @@
 #   "[agent message from <tN> <name> via herdr-msg]".
 # - An hc that does not answer in time, or answers with something else than JSON, is a refusal (exit 1),
 #   never a traceback.
-# Needs: python3 and hc on PATH. Tested on macOS only: it uses "ps -o ppid=" and "ps -E". On Linux,
+# Needs: python3 and hc on PATH. Tested on macOS, and on Linux with Codex (Ubuntu, 26 December 2026): it uses "ps -o ppid=" and "ps -E". On Linux,
 # ps -E does not list the environment, so the scope is not passed and hc tags the sender from
-# HC_TERMINAL_ID alone (not tested). On Windows the sender is found from a Toolhelp process snapshot
+# HC_TERMINAL_ID alone (messages to the parent arrived with the right tag). On Windows the sender is found from a Toolhelp process snapshot
 # plus the MSYS (Git Bash) parent links (ported from the author's launcher kit 1.5.0; not tested here).
 # A parent counts only when it is older than its child, so a reused pid ends the walk (Windows keeps a
 # dead parent's pid in the child's entry; on macOS and Linux a child of a dead parent is re-parented,

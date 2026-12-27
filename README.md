@@ -37,7 +37,7 @@ Then it runs smoke tests. After that:
 | Claude Code, signed in; 2.1.251 or later for the helper hook (failure reports, model labels) | `claude --version` |
 | A repository you have opened Claude Code in before (trusted folder) | start `claude` there once |
 | `python3` | `python3 --version` |
-| macOS for `herdr-msg` (tested there; Linux untested, Windows not supported) | `uname` |
+| macOS or Linux for `herdr-msg` (Linux: one Ubuntu machine, see "Linux and newer Codex"; Windows not supported) | `uname` |
 | Optional: Codex, OpenCode, or your own Anthropic-compatible endpoint for open-weight models | `codex --version`, `opencode --version` |
 
 ## Install
@@ -123,6 +123,15 @@ herdr-team and [rex-team](https://github.com/sergio-farfan/rex-team) can be inst
 ## OSC 7577 resume (December 2026)
 
 `osc7577/` holds small hooks and wrappers that let coding agents come back in their own session after a Herdr core stop or reboot, through the OSC 7577 Program Resume Protocol. See `osc7577/README.md`.
+
+## Linux and newer Codex (26 December 2026)
+
+Checked live on Ubuntu 26.04 with herdr-core 0.1.23, Claude Code 2.1.358 and Codex 0.180.0, on a machine that runs only `hc`:
+- **Codex resume: use the wrapper.** With Codex 0.180.0 the SessionStart hook (`codex-session-start.py`) runs but reports nothing: the Codex process has `OSC7577_TOKEN`, the hook does not get it. Start Codex as `osc7577/codex-resumable --no-daemon` instead; it needs no hook. A Codex killed that way came back in its own session. The hook worked with Codex 0.173.0 on macOS; newer versions on macOS are not checked. `herdr-launch` does not use the wrapper yet, so a Codex helper comes back as a shell there.
+- **Claude helpers now resume on Linux.** hc runs a template through `sh -c`; where `sh` is dash it stays the terminal's main process, and the resume hook did not recognise the Claude Code below it, so a helper came back as a shell. `claude-session-start.py` 1.2.0 fixes it: a killed helper came back in its own conversation.
+- **`herdr-launch` works without `herdr-app`.** Each helper then opens in its own unnamed tab, and `Panes per tab:` does not apply.
+- **No single quote inside a `herdr-msg` text from Codex.** With one, the command no longer matches the Codex rule, runs in the sandbox and fails with "cannot open core start lock". The helper instructions now say so. Plain and multi-line messages work.
+- Not tested on Linux: a full Herdr core stop or a reboot, and OpenCode helpers.
 
 ## Files
 
