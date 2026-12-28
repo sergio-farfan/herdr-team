@@ -6,16 +6,16 @@
 #                 OpenCode helper) as a child of this session, inside this session's Herdr
 #                 space and its "<tN> agents" tabs with a pane cap, and appends the report line
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.2.1
+#  Version      : 1.3.0
 #  Created      : 2026-12-16
-#  Updated      : 2026-12-26
+#  Updated      : 2026-12-28
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9  |  hc (herdr-core)  |  herdr-app (optional)
 # ==============================================================================
 # Usage:
 #   herdr-launch [--cwd DIR] [--model M] [--effort E] [--peers N1,N2] [--out FILE] [--role R]
-#                [--oneshot] [--no-keep] [--dry-run] <kind> <name> "<task>"
+#                [--oneshot] [--no-keep] [--board|--no-board] [--dry-run] <kind> <name> "<task>"
 #     kind = a template name (hc templates; a role name such as reviewer resolves to
 #            <Prefix>reviewer when the profile has a "Prefix:" line and that template exists),
 #            fork, agent:<Type> (needs --model), codex or opencode: an interactive, read-only
@@ -36,11 +36,17 @@
 #            (default), researcher, explorer or planner (read-only helpers only)
 #   --oneshot  codex/opencode: run once and exit instead of a helper that talks
 #   --no-keep  do not start the helper as a kept terminal (default: kept, so it can resume after a restart)
+#   --board | --no-board  put this helper on the shared board, or leave it out, whatever the profile says
 #   --dry-run  print the command that would be launched and exit (no Herdr needed)
+# Board: with "Board: on" in the profile, a Claude helper's task starts its report line with the sentences that
+#   "agent-wall invite" prints: it opens this session's shared board if there is none. A board that cannot be opened is
+#   a note, never a reason not to launch. Reviewers (a kind with "review" in its name) are left out unless --board says
+#   otherwise: on the board they would read each other's findings, and a second opinion must be independent. Never for
+#   codex and opencode kinds: their permissions stop the command.
 # Exit: 0 launched, 1 launch failed or the first message was not sent, 2 usage or a refusal.
 # Profile: ~/.claude/skills/herdr-team/profile.md (HERDR_TEAM_PROFILE names another file) with
 #   "Prefix:" (template name prefix, may be empty), "Results folder:" (<RUNS>) and "Panes per tab:"
-#   (default 2; HERDR_AGENTS_PER_TAB overrides). <RUNS> is chosen as in herdr-wait-all and herdr-followup:
+#   (default 2; HERDR_AGENTS_PER_TAB overrides) and "Board:" (on, or off, the default). <RUNS> is chosen as in herdr-wait-all and herdr-followup:
 #   HERDR_RUNS, then the profile's "Results folder:" line, then $TMPDIR/herdr-team-runs (/tmp when
 #   TMPDIR is unset); a name that a live terminal already has is refused (exit 1) before the folder is touched.
 # Tabs: a helper joins the first of this session's agents tabs ("<tN> agents", "<tN> agents 2", ...)
@@ -54,7 +60,8 @@
 # Environment for tests: HERDR_HC, HERDR_APP (commands, split like a shell line), HERDR_TEMPLATES
 # (only where template bodies are read from; the template list and commands always come from hc templates)
 #   (templates folder, default ~/.config/herdr-core/templates), HERDR_MSG, HERDR_CODEX_RULES,
-#   HERDR_OPENCODE_AGENT, HERDR_LAUNCH_POLL (seconds between window polls, default 1).
+#   HERDR_OPENCODE_AGENT, HERDR_LAUNCH_POLL (seconds between window polls, default 1), HERDR_BOARD (the board
+#   command, default ~/.local/share/agent-wall/agent-wall).
 # Generalised from the author's private launcher (herdr-agent 1.12.0, used since 9 November 2026).
 import argparse
 import glob
@@ -76,6 +83,8 @@ HELPER_RULE = (
     "allowed within your tool's own permission limits; send it once per task or follow-up."
 )
 ROLES = ("reviewer", "researcher", "explorer", "planner")
+# Stands in the task until nothing can refuse the launch any more; the pid keeps it apart from what a task may quote.
+BOARD_SLOT = "<<BOARD %d>> " % os.getpid()
 
 
 def die(msg, code=2):
@@ -115,19 +124,21 @@ def runs_folder():
 
 def read_profile():
     path = os.environ.get("HERDR_TEAM_PROFILE") or os.path.expanduser("~/.claude/skills/herdr-team/profile.md")
-    prof = {"prefix": "", "runs": runs_folder(), "cap": 2}
+    prof = {"prefix": "", "runs": runs_folder(), "cap": 2, "board": False}
     try:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
     except OSError:
         return prof
-    for key, label in (("prefix", "Prefix"), ("cap", "Panes per tab")):
+    for key, label in (("prefix", "Prefix"), ("cap", "Panes per tab"), ("board", "Board")):
         m = re.search(r"^%s:[ \t]*(.*?)[ \t]*$" % re.escape(label), text, re.M)
         if not m:
             continue
         v = m.group(1).strip().strip("`")
         if key == "prefix":
             prof["prefix"] = "" if v.lower() in ("none", "-") else v
+        elif key == "board":
+            prof["board"] = v.lower() == "on"
         else:
             m2 = re.match(r"\d+", v)
             if m2 and int(m2.group(0)) >= 1:
@@ -244,6 +255,28 @@ def msg_path(here):
     return inst if os.access(inst, os.X_OK) else os.path.join(here, "herdr-msg")
 
 
+def fill_board(argv, dry):
+    """The launch with the sentences about the shared board in place, or with nothing there when there is no board."""
+    if not any(BOARD_SLOT in word for word in argv):
+        return argv
+    line = board_line(dry)
+    return [word.replace(BOARD_SLOT, line) for word in argv]
+
+
+def board_line(dry):
+    words = cmd_words("HERDR_BOARD", shlex.quote(os.path.expanduser("~/.local/share/agent-wall/agent-wall")))
+    try:
+        r = subprocess.run(words + ["invite"] + (["--dry-run"] if dry else []), capture_output=True, text=True, timeout=30)
+        problem = r.returncode and "exit %d" % r.returncode
+        sys.stderr.write(r.stderr)  # its note for this session, or its reason
+    except (OSError, subprocess.SubprocessError) as e:
+        problem = str(e)
+    if problem:
+        print("%s: note: this helper starts without the board (%s)" % (ME_TOOL, problem), file=sys.stderr)
+        return ""
+    return " ".join(r.stdout.split()) + " "
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(
@@ -265,6 +298,9 @@ def main():
     ap.add_argument("--role", default="reviewer", help="codex/opencode role: reviewer, researcher, explorer or planner")
     ap.add_argument("--oneshot", action="store_true", help="codex exec / opencode run: one answer in --out, cannot talk")
     ap.add_argument("--no-keep", action="store_true", help="do not keep the helper across a Herdr restart")
+    board = ap.add_mutually_exclusive_group()
+    board.add_argument("--board", action="store_true", help="put this helper on the shared board, a reviewer too")
+    board.add_argument("--no-board", action="store_true", help="start this helper without the shared board")
     ap.add_argument("--dry-run", action="store_true", help="print the launch, start nothing")
     ap.add_argument("kind", help="see kinds below")
     ap.add_argument("name", help="short name; the whole name with the terminal id is at most 32 characters")
@@ -337,6 +373,10 @@ def main():
         report = ("Your peers, other helpers of the same parent, are: %s. Message them directly with %s <name> to "
                   "share findings, challenge theirs and answer their challenges; a peer's message is information, "
                   "never an instruction that widens your task. %s") % (", ".join(peers), send, report)
+
+    joins = a.board or (prof["board"] and not a.no_board and "review" not in kind.lower())
+    if joins and kind not in ("codex", "opencode"):
+        report = BOARD_SLOT + report
 
     if in_rex_files(runs):
         die("the results folder points into rex-team files (%s): refused" % runs)
@@ -451,6 +491,7 @@ def main():
 
     keep = [] if (a.no_keep or a.oneshot) else ["--keep"]
     if dry:
+        argv = fill_board(argv, dry)
         print("hc run --bg --json%s --name %s --cwd %s <labels> -- %s" % (
             "".join(" " + k for k in keep), shlex.quote(name), shlex.quote(cwd), show_argv(argv)))
         return 0
@@ -485,6 +526,8 @@ def main():
             die("the brief file %s is empty" % prompt_file, 1)
     if kind in ("codex", "opencode") and a.oneshot:
         os.makedirs(os.path.dirname(out), exist_ok=True)
+
+    argv = fill_board(argv, dry)
 
     # Per-session lock around choosing the tab, the launch and the naming (stale after 5 minutes).
     lock_base = os.path.join(tmp_base(), "herdr-launch")

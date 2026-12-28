@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `herdr-launch` 1.3.0: with `Board: on` in the profile, a Claude helper's task also says how to use this session's shared board. The board is a separate program, `~/.local/share/agent-wall/agent-wall` (`HERDR_BOARD` names another): `invite` opens the board if there is none and prints the sentences for the helper. Without the line, or with `Board: off`, nothing changes. Reviewers (a kind with "review" in its name) are left out, because on the board they would read each other's findings; `--board` puts any helper on it and `--no-board` leaves any out. A board that cannot be opened is a note, and the helper starts without it. Codex and OpenCode kinds are left out: their permissions stop the command.
 - Review rules and reviewer templates: a blocker or major also states its blast radius (what breaks, for whom, and whether it can be undone). Upgrade step 5c offers it to an existing setup.
 - `herdr-launch` 1.2.0 works on a machine without `herdr-app`: it takes the space from this terminal's `herdr.space` label, says so, and opens each helper in its own tab (no pane cap). `--model` and `--effort` drop a leading `exec` in a template's command.
 - `herdr-launch` 1.2.1 also works while no Herdr window is open (the app closed, or installed on a server where nobody opens it), in the same way: the space from the terminal's label, each helper in its own tab. Any other `herdr-app` failure, a window it may not reach included, is still exit 1.

@@ -1,0 +1,17 @@
+#!/bin/sh
+# ==============================================================================
+#  Title        : agent-wall stand-in
+#  File         : tests/fake-agent-wall
+#  Description  : Records its arguments in $FAKE_WALL_LOG and answers "invite"; fails when $FAKE_WALL_FAIL is set
+#  Author       : Sergio Farfan <sergio.farfan@gmail.com>
+#  Version      : 1.0.0
+#  Created      : 2026-12-28
+#  Updated      : 2026-12-28
+#  License      : MIT (see LICENSE)
+#  Repository   : https://github.com/sergio-farfan/herdr-team
+#  Runtime      : sh
+# ==============================================================================
+echo "$*" >> "$FAKE_WALL_LOG"
+[ -z "$FAKE_WALL_FAIL" ] || { echo "agent-wall: no board today" >&2; exit 1; }
+echo "agent-wall: note for the lead" >&2
+echo "BOARD SENTENCES."

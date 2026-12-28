@@ -4,9 +4,9 @@
 #  File         : tests/test_launch.py
 #  Description  : Unit tests for herdr-team/herdr-launch against tests/fake-hc-launch (hc and herdr-app stub)
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.3.0
+#  Version      : 1.4.0
 #  Created      : 2026-12-16
-#  Updated      : 2026-12-26
+#  Updated      : 2026-12-28
 #  License      : MIT (see LICENSE)
 #  Repository   : https://github.com/sergio-farfan/herdr-team
 #  Runtime      : Python >= 3.9
@@ -668,6 +668,83 @@ class Refusals(Base):
         self.assertEqual(self.launch("--dry-run", "--cwd", "/nonexistent-x", "explorer", "a", "t").returncode, 2)
         self.assertEqual(self.launch("--dry-run", "explorer", "a").returncode, 2)
 
+
+
+class Board(Base):
+    def setUp(self):
+        super().setUp()
+        self.wall_log = os.path.join(self.tmp.name, "wall.log")
+        self.env.update(HERDR_BOARD=os.path.join(ROOT, "tests", "fake-agent-wall"), FAKE_WALL_LOG=self.wall_log)
+        self.env.pop("FAKE_WALL_FAIL", None)
+        self.write_profile("Results folder: %s\nBoard: on\n" % self.runs)
+
+    def wall_calls(self):
+        if not os.path.exists(self.wall_log):
+            return []
+        with open(self.wall_log) as f:
+            return f.read().splitlines()
+
+    def test_every_claude_kind_gets_the_board_before_its_report_line(self):
+        for kind, extra in (("explorer", []), ("explorer", ["--effort", "high"]), ("fork", []), ("agent:Explore", ["--model", "haiku"])):
+            with self.subTest(kind=kind, extra=extra):
+                r = self.launch(*extra, kind, "a", "find x")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                started = [c for c in self.calls() if c[0] == "run"][-1]
+                self.assertTrue(started[-1].endswith("find x BOARD SENTENCES. " + self.line("a")), started)
+                self.assertIn("agent-wall: note for the lead", r.stderr)
+        self.assertEqual(self.wall_calls(), ["invite"] * 4)
+
+    def test_no_board_unless_the_profile_says_on(self):
+        for text, options in (("", []), ("Board: off\n", []), ("Board: on\n", ["--no-board"])):
+            with self.subTest(text=text, options=options):
+                self.write_profile("Results folder: %s\n%s" % (self.runs, text))
+                r = self.launch(*options, "explorer", "a", "find x")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual([c for c in self.calls() if c[0] == "run"][-1][-1], "find x " + self.line("a"))
+        self.assertEqual(self.wall_calls(), [])
+
+    def test_codex_and_opencode_are_left_out(self):
+        for argv in (["codex", "a", "t"], ["--model", "p/m", "opencode", "b", "t"], ["--oneshot", "codex", "c", "t"]):
+            r = self.launch("--dry-run", *argv)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.wall_calls(), [])
+
+    def test_reviewers_are_left_out_unless_asked_for(self):
+        for kind, options, joins in (("reviewer", [], False), ("agent:Code-Reviewer", ["--model", "haiku"], False),
+                                     ("reviewer", ["--board"], True), ("explorer", [], True)):
+            with self.subTest(kind=kind, options=options):
+                r = self.launch(*options, kind, "a", "find x")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual("BOARD SENTENCES." in [c for c in self.calls() if c[0] == "run"][-1][-1], joins)
+        self.write_profile("Results folder: %s\nBoard: off\n" % self.runs)
+        self.launch("--board", "explorer", "a", "find x")
+        self.assertEqual(self.wall_calls(), ["invite"] * 3)
+        self.assertEqual(self.launch("--board", "--no-board", "explorer", "a", "t").returncode, 2)
+
+    def test_a_task_that_quotes_this_program_is_left_as_it_is(self):
+        self.launch("--no-board", "explorer", "a", "what is <<BOARD>> or <<BOARD %d>> for?")
+        self.assertEqual(self.run_call()[-1], "what is <<BOARD>> or <<BOARD %d>> for? " + self.line("a"))
+        self.assertEqual(self.wall_calls(), [])
+
+    def test_a_refused_launch_opens_no_board(self):
+        self.set_data(ls={"terminals": [{"name": "t1-a", "state": "live", "address": "t5"}]})
+        self.assertEqual(self.launch("explorer", "a", "t").returncode, 1)
+        self.assertEqual(self.launch("nosuchtemplate", "b", "t").returncode, 2)
+        self.assertEqual(self.wall_calls(), [])
+
+    def test_a_dry_run_opens_no_board(self):
+        r = self.launch("--dry-run", "explorer", "a", "find x")
+        self.assertIn("find x BOARD SENTENCES. Report with", r.stdout)
+        self.assertEqual(self.wall_calls(), ["invite --dry-run"])
+
+    def test_a_helper_starts_even_when_there_is_no_board_to_be_had(self):
+        for env, reason in (({"FAKE_WALL_FAIL": "1"}, "agent-wall: no board today"), ({"HERDR_BOARD": "/nowhere/agent-wall"}, "/nowhere/agent-wall")):
+            with self.subTest(reason):
+                r = self.launch("explorer", "a", "find x", env=env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual([c for c in self.calls() if c[0] == "run"][-1][-1], "find x " + self.line("a"))
+                self.assertIn(reason, r.stderr)
+                self.assertIn("note: this helper starts without the board", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()

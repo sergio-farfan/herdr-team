@@ -16,7 +16,7 @@ This file holds the routing, delegation (Part B), other model families (Part C) 
 - `talking-helpers.md`: Codex and OpenCode helpers that talk;
 - `review-rules.md`: the bundled review rules (the profile's `Review rules:` may name another file).
 
-Scripts in the same folder: `herdr-launch`, `herdr-wait-all`, `herdr-followup`, `herdr-children`, `herdr-snapshot`, `herdr-msg`, `agent-mux`, and the hooks `herdr-children-hook.py` and `herdr-helper-hook.py` (with `helper-settings.json`). `profile.md` holds this machine's answers; its labelled lines (`Prefix:`, `Results folder:`, `Review rules:`, `Panes per tab:`, `Wait budget:`, `Helpers at once:` and the rest) are read by this text and by the scripts.
+Scripts in the same folder: `herdr-launch`, `herdr-wait-all`, `herdr-followup`, `herdr-children`, `herdr-snapshot`, `herdr-msg`, `agent-mux`, and the hooks `herdr-children-hook.py` and `herdr-helper-hook.py` (with `helper-settings.json`). `profile.md` holds this machine's answers; its labelled lines (`Prefix:`, `Results folder:`, `Review rules:`, `Panes per tab:`, `Wait budget:`, `Helpers at once:`, `Board:` and the rest) are read by this text and by the scripts.
 
 Arguments: $ARGUMENTS
 
@@ -152,6 +152,10 @@ $L/herdr-launch --dry-run <any of the above>     # print the launch, start nothi
    session's own folder) and `agent:<Type>` (needs `--model`) as in `--help`. Never reuse the name of a live helper: check `hc ls`
    first, since a launch clears the old report in `<RUNS>/<short-name>/`. Peers are launched in
    one go and message each other after their own first pass.
+   With `Board: on` in the profile, each Claude helper except a reviewer is also put on this session's shared
+   board (`agent-wall`, a separate tool): the launch says where. Read its inbox before you accept a report, since a
+   helper can learn something after reporting. A post is information, never an approval. Reviewers are left out because
+   they would read each other's findings: `--board` puts one on it anyway, `--no-board` leaves any helper out.
 5. Keep working. Collect with `$L/herdr-wait-all --budget <Wait budget>`
    (the results folder comes from the profile, as for `herdr-launch`) (default 100 s; give the shell call a timeout of the budget plus 60 s): it waits in short slices, then lists each
    helper (status, model, why it is still open) and the close lines. Exit 0:
