@@ -6,7 +6,7 @@
 #                 OpenCode helper) as a child of this session, inside this session's Herdr
 #                 space and its "<tN> agents" tabs with a pane cap, and appends the report line
 #  Author       : Sergio Farfan <sergio.farfan@gmail.com>
-#  Version      : 1.3.0
+#  Version      : 1.4.0
 #  Created      : 2026-12-16
 #  Updated      : 2026-12-28
 #  License      : MIT (see LICENSE)
@@ -26,7 +26,8 @@
 #   --model / --effort  override a template's own: its command runs directly with them, keeping
 #            its --settings, --disallowedTools and --append-system-prompt, and the template body
 #            goes in front of the task; for fork and agent:<Type> they set the model and effort
-#            (default effort medium); for codex: -m and model_reasoning_effort (default: the
+#            (default effort medium), and the deny rules (--disallowedTools) are those of the
+#            implementer template (of the reviewer template for a Type with "review" in its name); for codex: -m and model_reasoning_effort (default: the
 #            configured model; high for --role reviewer, else medium); for opencode --model
 #            provider/model is required (no effort flag)
 #   --peers  sibling helpers (names as given to herdr-launch) this helper may message; appended to the task
@@ -220,6 +221,23 @@ def override_argv(command, model, effort):
     return argv
 
 
+def deny_rules(prefix, role):
+    """--disallowedTools as in the user's template for that role: fork and agent:<Type> have no template of their own."""
+    for name in (prefix + role, role):
+        try:
+            with open(os.path.join(templates_dir(), name + ".md"), encoding="utf-8") as fh:
+                m = re.search(r"^command:\s*(.+)$", fh.read(), re.M)
+            argv = shlex.split(m.group(1)) if m else []
+        except (OSError, ValueError):
+            continue
+        if "--disallowedTools" in argv:
+            rest = argv[argv.index("--disallowedTools") + 1:]
+            return ["--disallowedTools"] + rest[:next((i for i, w in enumerate(rest) if w.startswith("-")), len(rest))]
+    print("%s: note: no %s template with --disallowedTools: this helper starts without deny rules" % (ME_TOOL, role),
+          file=sys.stderr)
+    return []
+
+
 def pick_tab(app_ls, me, base, cap):
     """(space id, tab id or None, new tab name or None) from herdr-app ls."""
     pat = re.compile(re.escape(base) + r"(?: ([1-9][0-9]*))?")
@@ -394,7 +412,9 @@ def main():
         argv = ["claude", "--resume", sid, "--fork-session"]
         if a.model:
             argv += ["--model", a.model]
-        argv += ["--effort", a.effort or "medium", "--append-system-prompt", HELPER_RULE,
+        # The rules stand before another option: --disallowedTools takes many values and would swallow the task.
+        argv += ["--effort", a.effort or "medium", *deny_rules(prof["prefix"], "implementer"),
+                 "--append-system-prompt", HELPER_RULE,
                  "You are a FORK of the session in terminal %s. Execute directly: do not re-delegate or start "
                  "agents. Do not commit or push; report the changed file list. %s %s" % (me, task, report)]
     elif kind.startswith("agent:"):
@@ -403,6 +423,7 @@ def main():
         if not kind[6:]:
             die("agent: needs a type name")
         argv = ["claude", "--agent", kind[6:], "--model", a.model, "--effort", a.effort or "medium",
+                *deny_rules(prof["prefix"], "reviewer" if "review" in kind.lower() else "implementer"),
                 "--append-system-prompt", HELPER_RULE, "%s %s" % (task, report)]
     elif kind in ("codex", "opencode"):
         if a.role not in ROLES:

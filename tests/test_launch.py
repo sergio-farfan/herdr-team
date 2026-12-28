@@ -148,6 +148,34 @@ class DryRun(Base):
         r = self.launch("--dry-run", "--model", "haiku", "--effort", "low", "agent:Explore", "e", "look")
         self.assertIn("claude --agent Explore --model haiku --effort low --append-system-prompt", r.stdout)
 
+    def test_fork_and_agent_type_take_the_implementers_deny_rules(self):
+        self.write_profile("Prefix: team-\nResults folder: %s\n" % self.runs)
+        for name, rules in (("implementer", '"Bash(plain *)"'), ("team-implementer", '"Bash(git push *)" "mcp__x__*" "Agent"')):
+            with open(os.path.join(self.tdir, name + ".md"), "w") as f:
+                f.write("---\nname: %s\ncommand: claude --disallowedTools %s --append-system-prompt \"x\"\n---\nBODY\n" % (name, rules))
+        for name, kind in (("f", ["fork"]), ("e", ["--model", "haiku", "agent:Explore"])):
+            with self.subTest(kind[-1]):
+                r = self.launch(*kind, name, "do it")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                argv = [c for c in self.calls() if c[0] == "run"][-1]
+                i = argv.index("--disallowedTools")
+                self.assertEqual(argv[i:i + 5], ["--disallowedTools", "Bash(git push *)", "mcp__x__*", "Agent", "--append-system-prompt"])
+                self.assertIn("do it", argv[-1])
+                self.assertNotIn("deny rules", r.stderr)
+        # a reviewer's own list: its /security-review needs the Agent tool
+        self.launch("--model", "haiku", "agent:Code-Reviewer", "r", "do it")
+        argv = [c for c in self.calls() if c[0] == "run"][-1]
+        i = argv.index("--disallowedTools")
+        self.assertEqual(argv[i:i + 3], ["--disallowedTools", "Edit(/**)", "--append-system-prompt"])
+        for name, text in (("without", "---\nname: x\ncommand: claude\n---\nBODY\n"), ("unreadable", "---\ncommand: claude 'open\n---\n")):
+            with self.subTest(name):
+                for f in ("implementer", "team-implementer"):
+                    with open(os.path.join(self.tdir, f + ".md"), "w") as fh:
+                        fh.write(text)
+                r = self.launch("--dry-run", "fork", "g", "do it")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("starts without deny rules", r.stderr)
+
     def test_fork_needs_session_id(self):
         env = dict(self.env)
         del env["CLAUDE_CODE_SESSION_ID"]
